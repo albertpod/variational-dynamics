@@ -18,7 +18,7 @@ help:
 	@echo "figures                rebuild vector figures and LaTeX tables from CSV results"
 	@echo "paper                  compile arXiv manuscript (paper/main.pdf)"
 	@echo "supplement             compile standalone derivations (supplement/derivations.pdf)"
-	@echo "arxiv                  package AutoTeX source bundle (build/ctransition_arxiv.tar.gz)"
+	@echo "arxiv                  package AutoTeX source bundle (build/variational_dynamics_arxiv.tar.gz)"
 	@echo "site                   build self-contained static website in build/site/"
 	@echo "serve-site             serve build/site/ locally at http://localhost:8000"
 	@echo "clean                  remove temporary caches and build/site/"

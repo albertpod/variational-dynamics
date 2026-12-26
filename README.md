@@ -2,7 +2,7 @@
 
 **Albert Podusenko and Thijs van de Laar**
 
-**[Project Website](https://albertpod.github.io/ctransition/) · [Paper (PDF)](paper/main.pdf) · [Companion Derivations (PDF)](supplement/derivations.pdf) · [Lean 4 Proofs](lean/CTransition.lean)**
+**[Project Website](https://albertpod.github.io/variational-dynamics/) · [Paper (PDF)](paper/main.pdf) · [Companion Derivations (PDF)](supplement/derivations.pdf) · [Lean 4 Proofs](lean/CTransition.lean)**
 
 This repository provides:
 1. **`ctransition/`** — a self-contained, pure-NumPy implementation of multivariate structured variational message passing (VMP) for continuous dynamical transition factors $f(y, x, \theta, W) = \mathcal{N}(y \mid K(\theta)x, W^{-1})$, including audited linear-response covariance calibration, recursive two-level node composition, companion-noise-free $\mathrm{VAR}(p)$ transitions, and value-convolved uncertainty-aware backward control messages;

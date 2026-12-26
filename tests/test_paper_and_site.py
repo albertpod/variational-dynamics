@@ -191,7 +191,7 @@ def test_site() -> None:
     assert parser.images and all(alt and alt.strip() for _, alt in parser.images), "Every <img> must have alt text"
 
     for link in parser.links:
-        if link == "https://github.com/albertpod/ctransition":
+        if link == "https://github.com/albertpod/variational-dynamics":
             continue
         sp = urlsplit(link)
         assert not sp.scheme and not sp.netloc, f"External dependency in self-contained site: {link}"

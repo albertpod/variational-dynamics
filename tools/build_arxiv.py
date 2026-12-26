@@ -2,7 +2,7 @@
 """Build a clean, AutoTeX-ready arXiv submission bundle and copy-paste metadata sheet.
 
 Outputs:
-  - build/ctransition_arxiv.tar.gz:
+  - build/variational_dynamics_arxiv.tar.gz:
       POSIX tar.gz archive stripped of macOS extended attributes, compiled main.pdf,
       and unused .bib/.svg files, containing:
         * 00README.json (declaring main.tex as top-level pdflatex source)
@@ -26,7 +26,7 @@ import tarfile
 ROOT = Path(__file__).resolve().parents[1]
 PAPER_DIR = ROOT / "paper"
 BUILD_DIR = ROOT / "build"
-ARCHIVE_PATH = BUILD_DIR / "ctransition_arxiv.tar.gz"
+ARCHIVE_PATH = BUILD_DIR / "variational_dynamics_arxiv.tar.gz"
 METADATA_PATH = BUILD_DIR / "ARXIV_METADATA.txt"
 
 FIGURE_FILES: tuple[str, ...] = (
@@ -54,7 +54,7 @@ ARXIV_ABSTRACT = (
     "precision landing ($0.40\\,\\mathrm{cm}$ mean error, zero anti-spill violations) in $15.5\\,\\mathrm{ms}$ "
     "per $40\\,\\mathrm{ms}$ physical tick---outperforming endpoint mean field ($27.5\\%$), uncalibrated VMP "
     "($91.2\\%$), static-parameter VMP ($93.8\\%$), and monolithic $11\\mathrm{D}$ joint EKF ($85.0\\%$). "
-    "Project page, code, and Lean 4 proofs: https://albertpod.github.io/ctransition/"
+    "Project page, code, and Lean 4 proofs: https://albertpod.github.io/variational-dynamics/"
 )
 
 
@@ -129,7 +129,7 @@ def build_arxiv_package() -> Path:
             ARXIV_ABSTRACT,
             "",
             "7. Comments:",
-            "   11 pages, 4 figures, 1 table. Ancillary files include companion step-by-step mathematical derivations (anc/derivations.pdf) and machine-checked Lean 4 proofs (anc/CTransition.lean, 27 theorems, 0 sorry). Project page and code: https://albertpod.github.io/ctransition/",
+            "   11 pages, 4 figures, 1 table. Ancillary files include companion step-by-step mathematical derivations (anc/derivations.pdf) and machine-checked Lean 4 proofs (anc/CTransition.lean, 27 theorems, 0 sorry). Project page and code: https://albertpod.github.io/variational-dynamics/",
             "",
         ]
     )

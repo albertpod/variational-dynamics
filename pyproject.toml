@@ -34,6 +34,10 @@ dependencies = [
   "numpy>=1.26",
 ]
 
+[project.urls]
+Homepage = "https://albertpod.github.io/variational-dynamics/"
+Repository = "https://github.com/albertpod/variational-dynamics"
+
 [project.optional-dependencies]
 experiments = [
   "Pillow>=11.0",
