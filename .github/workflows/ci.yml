@@ -24,6 +24,17 @@ jobs:
           python -m pip install --no-build-isolation --no-deps -e .
       - name: Run full verification suite
         run: python -m unittest discover -s tests -p "test_*.py" -v
+      - name: Verify arXiv tarball compiles under TeXLive pdflatex
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends texlive-latex-base texlive-latex-extra texlive-fonts-recommended
+          python tools/build_arxiv.py
+          mkdir -p /tmp/arxiv-compile-check
+          tar -xzf build/ctransition_arxiv.tar.gz -C /tmp/arxiv-compile-check
+          cd /tmp/arxiv-compile-check
+          pdflatex -interaction=nonstopmode -halt-on-error main.tex
+          pdflatex -interaction=nonstopmode -halt-on-error main.tex
+          test -s /tmp/arxiv-compile-check/main.pdf
 
   lean-formalization:
     runs-on: ubuntu-latest

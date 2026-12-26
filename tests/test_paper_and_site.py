@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 from urllib.parse import unquote, urlsplit
@@ -16,6 +17,7 @@ from urllib.parse import unquote, urlsplit
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from tools.build_arxiv import build_arxiv_package
 from tools.clean import clean
 
 
@@ -203,6 +205,27 @@ def test_site() -> None:
         assert data.startswith(b"%PDF") and len(data) > 10_000, f"Invalid PDF on site: {pdf_name}"
 
 
+def test_arxiv_bundle() -> None:
+    archive = build_arxiv_package()
+    assert archive.exists() and archive.stat().st_size > 50_000
+    with tarfile.open(archive, mode="r:gz") as tar:
+        names = set(tar.getnames())
+        assert "00README.json" in names
+        assert "main.tex" in names
+        assert "main_refs.tex" in names
+        assert "anc/derivations.pdf" in names
+        assert "anc/CTransition.lean" in names
+        assert "main.pdf" not in names, "arXiv rejects archives containing compiled main.pdf"
+        assert "references.bib" not in names, "Unused .bib file should not be shipped alongside prebuilt main_refs.tex"
+        assert not any(n.endswith(".svg") or "/._" in n or n.endswith(".DS_Store") for n in names)
+        main_tex_member = tar.extractfile("main.tex")
+        assert main_tex_member is not None
+        tex_text = main_tex_member.read().decode("ascii")
+        assert tex_text.startswith("\\pdfoutput=1\n"), "arXiv main.tex must start with \\pdfoutput=1"
+        for raw in re.findall(r"\\(?:includegraphics(?:\[[^]]*\])?|input)\{([^}]+)\}", tex_text):
+            assert raw in names, f"Missing TeX dependency inside arXiv tarball: {raw}"
+
+
 class PaperAndSiteTests(unittest.TestCase):
     def test_bibliography_and_hygiene(self) -> None:
         test_bibliography_and_hygiene()
@@ -213,12 +236,16 @@ class PaperAndSiteTests(unittest.TestCase):
     def test_site(self) -> None:
         test_site()
 
+    def test_arxiv_bundle(self) -> None:
+        test_arxiv_bundle()
+
 
 def main() -> None:
     test_bibliography_and_hygiene()
     test_packaging_typing_and_cleanliness()
     test_site()
-    print("Paper, Lean 4 hygiene, packaging/typing standards, bibliography, figures, and static website verified.")
+    test_arxiv_bundle()
+    print("Paper, arXiv bundle, Lean 4 hygiene, packaging/typing standards, bibliography, figures, and website verified.")
 
 
 if __name__ == "__main__":

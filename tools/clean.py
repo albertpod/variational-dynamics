@@ -9,7 +9,7 @@ import shutil
 
 ROOT = Path(__file__).resolve().parents[1]
 CODE_ROOTS = ("ctransition", "experiments", "tests", "tools")
-GENERATED = ("build/site", "build/raytrace_gantry")
+GENERATED = ("build/site", "build/raytrace_gantry", "build/ctransition_arxiv.tar.gz", "build/ARXIV_METADATA.txt")
 TEX_SUFFIXES = (
     ".aux",
     ".bbl",

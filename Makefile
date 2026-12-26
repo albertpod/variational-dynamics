@@ -7,7 +7,7 @@ PYTHON ?= .venv-comparisons/bin/python
 WORKERS ?= 6
 TECTONIC_FLAGS ?=
 
-.PHONY: help setup test lean check reproduce-foundations reproduce-gantry reproduce figures paper supplement site serve-site clean
+.PHONY: help setup test lean check reproduce-foundations reproduce-gantry reproduce figures paper supplement arxiv site serve-site clean
 
 help:
 	@echo "test                   run core mathematical unit tests for ctransition"
@@ -18,6 +18,7 @@ help:
 	@echo "figures                rebuild vector figures and LaTeX tables from CSV results"
 	@echo "paper                  compile arXiv manuscript (paper/main.pdf)"
 	@echo "supplement             compile standalone derivations (supplement/derivations.pdf)"
+	@echo "arxiv                  package AutoTeX source bundle (build/ctransition_arxiv.tar.gz)"
 	@echo "site                   build self-contained static website in build/site/"
 	@echo "serve-site             serve build/site/ locally at http://localhost:8000"
 	@echo "clean                  remove temporary caches and build/site/"
@@ -51,6 +52,9 @@ paper:
 
 supplement:
 	$(PYTHON) tools/compile_tex.py supplement/derivations.tex
+
+arxiv: paper supplement
+	$(PYTHON) tools/build_arxiv.py
 
 site:
 	$(PYTHON) tools/build_site.py
