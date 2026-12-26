@@ -2,6 +2,8 @@
 
 **Albert Podusenko and Thijs van de Laar**
 
+**[Project Website](https://albertpod.github.io/ctransition/) · [Paper (PDF)](paper/main.pdf) · [Companion Derivations (PDF)](supplement/derivations.pdf) · [Lean 4 Proofs](lean/CTransition.lean)**
+
 This repository provides:
 1. **`ctransition/`** — a self-contained, pure-NumPy implementation of multivariate structured variational message passing (VMP) for continuous dynamical transition factors $f(y, x, \theta, W) = \mathcal{N}(y \mid K(\theta)x, W^{-1})$, including audited linear-response covariance calibration, recursive two-level node composition, companion-noise-free $\mathrm{VAR}(p)$ transitions, and value-convolved uncertainty-aware backward control messages;
 2. **`lean/`** — a zero-`sorry`, zero-external-dependency **Lean 4** formalization (`lean/CTransition.lean`) machine-checking the paper's core propositions (contraction positive semidefiniteness and quadratic matrix expectations, inversion-free Schur closure and rank-$d$ companion covariance, the exact endpoint-factorization gap and Kronecker specialization, exact block-Gaussian Schur recovery under linear response, and value-convolved epistemic action caution);
@@ -58,6 +60,12 @@ make paper supplement site
 | `supplement/` | Self-contained step-by-step mathematical derivations (`derivations.tex`) |
 | `site/` | Dependency-free static project page template, styles, and interactive viewer |
 | `tests/` | Mathematical unit tests and end-to-end evidence/manuscript/website audits |
-| `tools/` | Vector SVG/PDF figure generator, static site builder, offline Tectonic wrapper, and cleaner |
+| `tools/` | Vector SVG/PDF figure generator, static site builder, arXiv bundler, Tectonic wrapper, and cleaner |
+
+---
+
+## Why Pure NumPy?
+
+`ctransition/` is intentionally written in plain `float64` NumPy with zero JIT or graph-framework dependencies so every update rule reads 1-to-1 alongside the manuscript equations and [`lean/CTransition.lean`](lean/CTransition.lean). Because the calculus reduces to fixed-size Cholesky solves and small dense contractions—with no dynamic factor-graph scheduler in the loop—even uncompiled single-threaded NumPy executes the full two-level VMP step, online linear-response calibration, and relinearized 30-step backward epistemic controller in `15.5 ms` (`>60 Hz`, `2.5×` faster than the `40 ms` physical tick). For hard real-time embedded robotics (`>1 kHz` control loops), the same fixed-dimension matrix algebra translates directly to **Rust or C++** (`nalgebra` / `faer` / `Eigen`) with zero heap allocation in the control loop.
 
 See [`docs/REPRODUCIBILITY.md`](docs/REPRODUCIBILITY.md) for environment pins and protocol specifications.
