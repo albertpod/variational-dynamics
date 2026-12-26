@@ -4,14 +4,101 @@
 from __future__ import annotations
 
 import csv
+import html
+import os
+os.environ.setdefault("MPLCONFIGDIR", "/tmp/mpl-ctransition")
+
+from pathlib import Path
 import re
 import shutil
-from pathlib import Path
+
+from matplotlib.font_manager import FontProperties
+from matplotlib.path import Path as MPath
+from matplotlib.textpath import TextPath
 
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "site"
 OUTPUT = ROOT / "build/site"
+
+_MATH_FONT = FontProperties(family="serif", math_fontfamily="cm")
+_SVG_CACHE: dict[tuple[str, bool], str] = {}
+
+
+def tex_to_inline_svg(expr: str, *, display: bool = False) -> str:
+    """Compile a LaTeX math expression into a baseline-aligned Computer Modern inline SVG."""
+    key = (expr.strip(), display)
+    if key in _SVG_CACHE:
+        return _SVG_CACHE[key]
+
+    design_pt = 12.0
+    tp = TextPath((0, 0), f"${key[0]}$", size=design_pt, prop=_MATH_FONT)
+    bb = tp.get_extents()
+    pad = 0.45
+
+    cmds: list[str] = []
+    for verts, code in tp.iter_segments(curves=True):
+        if code == MPath.MOVETO:
+            cmds.append(f"M{verts[0]:.2f} {-verts[1]:.2f}")
+        elif code == MPath.LINETO:
+            cmds.append(f"L{verts[0]:.2f} {-verts[1]:.2f}")
+        elif code == MPath.CURVE3:
+            cmds.append(f"Q{verts[0]:.2f} {-verts[1]:.2f} {verts[2]:.2f} {-verts[3]:.2f}")
+        elif code == MPath.CURVE4:
+            cmds.append(
+                f"C{verts[0]:.2f} {-verts[1]:.2f} {verts[2]:.2f} {-verts[3]:.2f} {verts[4]:.2f} {-verts[5]:.2f}"
+            )
+        elif code == MPath.CLOSEPOLY:
+            cmds.append("Z")
+
+    vx = bb.xmin - pad
+    vy = -bb.ymax - pad
+    vw = bb.width + 2.0 * pad
+    vh = bb.height + 2.0 * pad
+
+    # Scale slightly above x-height so Computer Modern serif optical size matches SF Pro Text
+    scale = 1.14 if display else 1.07
+    w_em = (vw / design_pt) * scale
+    h_em = (vh / design_pt) * scale
+    va_em = ((bb.ymin - pad) / design_pt) * scale
+
+    cls = "tex tex-d" if display else "tex"
+    aria = html.escape(key[0], quote=True)
+    d_attr = "".join(cmds)
+    if display:
+        style_attr = f"width:{w_em:.3f}em"
+    else:
+        style_attr = f"width:{w_em:.3f}em;height:{h_em:.3f}em;vertical-align:{va_em:.3f}em"
+    svg = (
+        f'<svg class="{cls}" role="img" aria-label="{aria}" '
+        f'viewBox="{vx:.2f} {vy:.2f} {vw:.2f} {vh:.2f}" '
+        f'style="{style_attr}">'
+        f'<path d="{d_attr}" fill="currentColor"/></svg>'
+    )
+    _SVG_CACHE[key] = svg
+    return svg
+
+
+def expand_math_tokens(text: str, *, js_escape: bool = False) -> str:
+    """Replace [[$$ ... $$]] and [[$ ... $]] tokens with pre-rendered Computer Modern SVGs."""
+
+    def _rep(raw_expr: str, display: bool) -> str:
+        expr = raw_expr.replace("\\\\", "\\") if js_escape else raw_expr
+        svg = tex_to_inline_svg(expr, display=display)
+        return svg.replace("\\", "\\\\") if js_escape else svg
+
+    out = re.sub(
+        r"\[\[\$\$(.+?)\$\$\]\]",
+        lambda m: _rep(m.group(1), True),
+        text,
+        flags=re.DOTALL,
+    )
+    out = re.sub(
+        r"\[\[\$(.+?)\$\]\]",
+        lambda m: _rep(m.group(1), False),
+        out,
+    )
+    return out
 
 
 def read_summary() -> dict[tuple[str, str], dict[str, str]]:
@@ -24,7 +111,7 @@ def build_table_html(lookup: dict[tuple[str, str], dict[str, str]]) -> dict[str,
     rows_spec = [
         ("structured_unc", "Structured VMP + LR + Epistemic MPC (Ours)", "ours"),
         ("structured_ce", "Structured VMP + LR + Certainty-Equiv. MPC", ""),
-        ("structured_raw", "Structured VMP (uncalibrated raw Vc)", ""),
+        ("structured_raw", "Structured VMP (uncalibrated raw [[$V_c$]])", ""),
         ("static_vmp", "Static-Parameter Structured VMP", ""),
         ("mean_field", "Endpoint Mean-Field VMP", ""),
         ("joint_ekf", "Joint State–Parameter EKF (11D)", ""),
@@ -79,8 +166,7 @@ def main() -> None:
     lookup = read_summary()
     replacements = build_table_html(lookup)
 
-    template = (SOURCE / "index.html").read_text()
-    rendered = template
+    rendered = (SOURCE / "index.html").read_text()
     for token, val in replacements.items():
         rendered = rendered.replace(token, val)
 
@@ -88,11 +174,18 @@ def main() -> None:
     if unexpanded:
         raise RuntimeError(f"Unexpanded template placeholders in site/index.html: {unexpanded}")
     rendered = re.sub(r"\s*<!--.*?-->", "", rendered)
+    rendered = expand_math_tokens(rendered)
+    if "[[$" in rendered:
+        raise RuntimeError("Unexpanded [[$ ... $]] math token in site/index.html")
     (OUTPUT / "index.html").write_text(rendered)
+
+    app_js = expand_math_tokens((SOURCE / "app.js").read_text(), js_escape=True)
+    if "[[$" in app_js:
+        raise RuntimeError("Unexpanded [[$ ... $]] math token in site/app.js")
+    (OUTPUT / "app.js").write_text(app_js)
 
     copy_asset(SOURCE / "styles.css", OUTPUT / "styles.css")
     copy_asset(SOURCE / "favicon.svg", OUTPUT / "favicon.svg")
-    copy_asset(SOURCE / "app.js", OUTPUT / "app.js")
 
     tele_json = (ROOT / "results/gantry/media/telemetry_traces.json").read_text().strip()
     (OUTPUT / "telemetry_data.js").write_text(f"window.GANTRY_TELEMETRY = {tele_json};\n")

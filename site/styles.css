@@ -213,19 +213,32 @@ p,dd,li{text-wrap:pretty}
   .ffg-box .ffg-inner{width:100%;background:var(--page);border-radius:20px;padding:36px 32px}
 }
 
+/* ---------- inline & display Computer Modern vector math ---------- */
+.tex{display:inline-block;overflow:visible;flex:none}
+.tex-d{display:block;max-width:100%;height:auto}
+
 /* ---------- proposition hairline rows (.bsum) ---------- */
 .bsum{margin-top:80px}
-.bs-row{display:grid;grid-template-columns:1fr;row-gap:12px;padding:28px 0;border-top:1px solid var(--hair)}
+.bs-row{display:grid;grid-template-columns:1fr;row-gap:16px;padding:30px 0;border-top:1px solid var(--hair)}
 .bs-row p{margin:0}
 .bs-r b{display:block;font:600 26px/1.12 var(--display);letter-spacing:-.016em;color:var(--ink)}
-.bs-r span{display:block;margin-top:4px;font:500 14px/1.3 var(--mono);color:var(--blue)}
-.bs-desc{font:400 16px/1.5 var(--text);color:var(--ink2)}
-.bs-desc b{color:var(--ink);font-weight:400}
+.bs-r span{display:block;margin-top:5px;font:500 14px/1.3 var(--mono);color:var(--blue)}
+.bs-body{display:flex;flex-direction:column;gap:14px;min-width:0}
+.bs-eq{
+  background:var(--band);border-radius:14px;padding:15px 20px;
+  color:var(--ink);font-size:17px;line-height:1;
+  display:flex;flex-direction:column;align-items:flex-start;gap:10px;
+}
+.bs-eq::-webkit-scrollbar{display:none}
+.bs-desc{font:400 16px/1.52 var(--text);color:var(--ink2)}
+.bs-desc b{color:var(--ink);font-weight:500}
 @media (min-width:735px){
   .bsum{margin-top:104px}
-  .bs-row{grid-template-columns:300px 1fr;column-gap:48px;align-items:baseline;padding:36px 0}
+  .bs-row{grid-template-columns:280px 1fr;column-gap:48px;align-items:start;padding:38px 0}
+  .bs-r{padding-top:4px}
   .bs-r b{font-size:30px}
-  .bs-desc{font-size:18px;line-height:1.48}
+  .bs-eq{font-size:18.5px;padding:17px 22px}
+  .bs-desc{font-size:17px;line-height:1.52}
 }
 
 /* ---------- closer look / interactive regime viewer ---------- */

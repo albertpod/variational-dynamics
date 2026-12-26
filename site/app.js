@@ -313,7 +313,7 @@
     mf: {
       leftSrc: "assets/cmp_drop_mf.mp4",
       rightSrc: "assets/cmp_drop_ours.mp4",
-      leftCap: "<b>Endpoint Mean-Field VMP</b> · discards Cov(<i>s<sub>t</sub>, s<sub>t−1</sub></i>)",
+      leftCap: '<b>Endpoint Mean-Field VMP</b> · discards [[$\\mathrm{Cov}(s_t, s_{t-1})$]]',
       rightCap: "<b>Structured VMP + LR + Epistemic MPC</b> · Ours",
       note: "<b>Errors-in-variables attenuation mistimes anti-sway braking.</b> Retaining the joint state-pair belief lands cleanly inside the 2.0 cm target ring.",
     },
@@ -327,15 +327,15 @@
     ce: {
       leftSrc: "assets/cmp_fast_ce.mp4",
       rightSrc: "assets/cmp_fast_ours.mp4",
-      leftCap: "<b>Certainty-Equivalent MPC</b> · sets <i>U<sub>zz,t</sub></i> = 0",
+      leftCap: '<b>Certainty-Equivalent MPC</b> · sets [[$U_{zz,t} = 0$]]',
       rightCap: "<b>Epistemic Uncertainty-Aware MPC</b> · Ours",
-      note: "<b>Ignoring parameter variance commands aggressive impulses under uncertain gain.</b> Value-convolved curvature <i>U<sub>uu,t</sub></i>(Ω<sub><i>t</i></sub>, <i>V<sub>θ</sub></i>) damps peak cable sway.",
+      note: '<b>Ignoring parameter variance commands aggressive impulses under uncertain gain.</b> Value-convolved curvature [[$U_{uu,t}(\\Omega_t, V_\\theta)$]] damps peak cable sway.',
     },
     raw: {
       leftSrc: "assets/cmp_fast_raw.mp4",
       rightSrc: "assets/cmp_fast_ours.mp4",
-      leftCap: "<b>Uncalibrated Raw <i>V<sub>c</sub></i></b> · complete-data precision",
-      rightCap: "<b>Linear-Response <i>V</i><sub>LR</sub> = (<i>I</i> − <i>J</i>)<sup>−1</sup><i>V<sub>c</sub></i></b> · Ours",
+      leftCap: '<b>Uncalibrated Raw [[$V_c$]]</b> · complete-data precision',
+      rightCap: '<b>Linear-Response [[$V_{\\mathrm{LR}} = (I - J)^{-1} V_c$]]</b> · Ours',
       note: "<b>Raw conditional VMP underestimates parameter uncertainty under 2× sensor noise.</b> Linear-response calibration preserves responsiveness across the mid-flight shift.",
     },
   };

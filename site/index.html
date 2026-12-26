@@ -104,24 +104,39 @@
     <div class="ffg-inner">
       <img src="assets/factor_graph_architecture.svg" alt="Forney-style factor graph of the four-port continuous transition node and its recursive two-level composition with separate state and action edges.">
     </div>
-    <p class="ffg-cap"><b>a</b> Four-port continuous transition node <i>f</i>(<i>y, x, θ, W</i>) = <i>N</i>(<i>y</i> | <i>K</i>(<i>θ</i>)<i>x</i>, <i>W</i><sup>−1</sup>) under structured <i>q</i>(<i>y, x</i>)<i>q</i>(<i>θ</i>)<i>q</i>(<i>W</i>). <b>b</b> Recursive composition: an upper transition tracks non-stationary parameters <i>θ<sub>t</sub></i> feeding the lower controlled plant <i>K<sub>s</sub></i> directly through a shared equality node.</p>
+    <p class="ffg-cap"><b>a</b> Four-port continuous transition node [[$f(y,x,\theta,W) = \mathcal{N}(y \mid K(\theta)x,\, W^{-1})$]] under structured [[$q(y,x)\,q(\theta)\,q(W)$]]. <b>b</b> Recursive composition: an upper transition tracks non-stationary parameters [[$\theta_t$]] feeding the lower controlled plant [[$K_s$]] directly through a shared equality node.</p>
   </div>
   <div class="wrap-mid bsum rv" role="table" aria-label="Machine-checked propositions">
     <div class="bs-row" role="row">
       <p class="bs-r" role="rowheader"><b>Proposition 1</b><span>Inversion-free Schur closure</span></p>
-      <p class="bs-desc" role="cell">Outgoing state messages use <i>T<sub>y</sub></i> = <i>W̄</i> − <i>W̄</i>(<i>R<sub>y</sub></i> + <i>W̄</i>)<sup>−1</sup><i>W̄</i>, avoiding <i>K</i>(<i>θ</i>)<sup>−1</sup> and <i>R<sub>y</sub></i><sup>−1</sup>. <b>Rectangular transitions and rank-<i>d</i> companion-form VAR(<i>p</i>) models run with zero ε-jitter.</b></p>
+      <div class="bs-body" role="cell">
+        <div class="bs-eq">
+          [[$$ \nu_x(x) = \mathcal{N}_\xi(x \mid \bar{A}^{\!\top}\bar{W}(R_y + \bar{W})^{-1}\eta_y,\; U + \bar{A}^{\!\top}T_y\bar{A}) $$]]
+          [[$$ T_y = \bar{W} - \bar{W}(R_y + \bar{W})^{-1}\bar{W} $$]]
+        </div>
+        <p class="bs-desc">Backward and upward messages never invert [[$K(\theta)$]] or [[$R_y$]], allowing rectangular transitions and rank-[[$d$]] companion-form [[$\mathrm{VAR}(p)$]] models to run with zero [[$\epsilon I$]] noise padding.</p>
+      </div>
     </div>
     <div class="bs-row" role="row">
       <p class="bs-r" role="rowheader"><b>Proposition 2</b><span>Exact factorization gap</span></p>
-      <p class="bs-desc" role="cell">Converged endpoint mean field and structured inference share <b>identical fixed-parameter state means</b> yet differ in their upward parameter messages by (<i>V<sub>x</sub></i><sup>S</sup> − <i>V<sub>x</sub></i><sup>MF</sup>) ⊗ <i>W̄</i> and vec(<i>W̄ V<sub>yx</sub></i><sup>S</sup>).</p>
+      <div class="bs-body" role="cell">
+        <div class="bs-eq">[[$$ R_\theta^{\mathrm{S}} - R_\theta^{\mathrm{MF}} = (V_x^{\mathrm{S}} - V_x^{\mathrm{MF}}) \otimes \bar{W}, \qquad \eta_\theta^{\mathrm{S}} - \eta_\theta^{\mathrm{MF}} = \mathrm{vec}(\bar{W} V_{yx}^{\mathrm{S}}) $$]]</div>
+        <p class="bs-desc">Converged endpoint mean field and structured inference share identical fixed-parameter state means [[$(m_y^{\mathrm{MF}}, m_x^{\mathrm{MF}}) = (m_y^{\mathrm{S}}, m_x^{\mathrm{S}})$]] yet differ in their upward second-moment parameter messages.</p>
+      </div>
     </div>
     <div class="bs-row" role="row">
       <p class="bs-r" role="rowheader"><b>Proposition 3</b><span>Linear-response calibration</span></p>
-      <p class="bs-desc" role="cell">Separating states from parameters yields complete-data conditional covariance <i>V<sub>c</sub></i>. <b>Applying <i>V</i><sub>LR</sub> = (<i>I</i> − <i>J</i>)<sup>−1</sup><i>V<sub>c</sub></i> recovers the exact Schur-complement marginal posterior covariance</b> on block-Gaussian systems.</p>
+      <div class="bs-body" role="cell">
+        <div class="bs-eq">[[$$ V_{\mathrm{LR}} = (I - J)^{-1} V_c = (R_{\theta\theta} - R_{\theta z} R_{zz}^{-1} R_{z\theta})^{-1} $$]]</div>
+        <p class="bs-desc">Separating latent states from parameters yields complete-data conditional covariance [[$V_c$]]; linear-response differentiation at the fixed point recovers the exact Schur-complement marginal posterior covariance on block-Gaussian systems.</p>
+      </div>
     </div>
     <div class="bs-row" role="row">
       <p class="bs-r" role="rowheader"><b>Proposition 4</b><span>Value-convolved caution</span></p>
-      <p class="bs-desc" role="cell">Contracting parameter covariance <i>V<sub>θ</sub></i> against the convolved backward precision Ω<sub><i>t</i></sub> = (Σ<sub><i>t</i></sub> + <i>V</i><sub><i>t</i>+1</sub><sup>←</sup>)<sup>−1</sup> adds positive-semidefinite curvature <i>U<sub>uu,t</sub></i>(Ω<sub><i>t</i></sub>, <i>V<sub>θ</sub></i>) ⪰ 0, <b>remaining well-posed even at Σ<sub><i>t</i></sub> = 0.</b></p>
+      <div class="bs-body" role="cell">
+        <div class="bs-eq">[[$$ J_{uu,t}^{\mathrm{unc}} - J_{uu,t}^{\mathrm{CE}} = U_{uu,t}(\Omega_t, V_\theta) \succeq 0, \qquad \Omega_t = (\Sigma_t + V_{t+1}^{\leftarrow})^{-1} $$]]</div>
+        <p class="bs-desc">Contracting parameter covariance [[$V_\theta$]] against the value-convolved backward precision [[$\Omega_t$]] induces positive-semidefinite epistemic action regularization that remains finite even as process noise vanishes ([[$\Sigma_t \to 0$]]).</p>
+      </div>
     </div>
   </div>
 </section>
@@ -140,7 +155,7 @@
           </div>
           <div class="chip" data-layer="highgain" data-shift="0" data-label="High-gain cable">
             <button type="button" aria-pressed="false"><span class="ic"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M5 1v8M1 5h8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span>High-gain cable</button>
-            <p><b>Short 0.22 m cable and 3.5× unknown drive gain.</b> Epistemic curvature <i>U<sub>uu,t</sub></i> tempers initial impulses before gain identification converges.</p>
+            <p><b>Short 0.22 m cable and 3.5× unknown drive gain.</b> Epistemic curvature [[$U_{uu,t}$]] tempers initial impulses before gain identification converges.</p>
           </div>
           <div class="chip" data-layer="heavy" data-shift="0" data-label="Heavy payload">
             <button type="button" aria-pressed="false"><span class="ic"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M5 1v8M1 5h8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span>Heavy payload</button>
@@ -204,7 +219,7 @@
         <button type="button" data-g="mf" aria-pressed="true">Endpoint factorization</button>
         <button type="button" data-g="static" aria-pressed="false">Hierarchical tracking</button>
         <button type="button" data-g="ce" aria-pressed="false">Epistemic caution</button>
-        <button type="button" data-g="raw" aria-pressed="false">Linear-response V<sub>LR</sub></button>
+        <button type="button" data-g="raw" aria-pressed="false">Linear-response [[$V_{\mathrm{LR}}$]]</button>
       </div>
       <div class="fpair" id="fpair">
         <figure class="fpanel">
@@ -213,7 +228,7 @@
               <source src="assets/cmp_drop_mf.mp4" type="video/mp4">
             </video>
           </div>
-          <figcaption id="capLeft"><b>Endpoint Mean-Field VMP</b> · discards Cov(<i>s<sub>t</sub>, s<sub>t−1</sub></i>)</figcaption>
+          <figcaption id="capLeft"><b>Endpoint Mean-Field VMP</b> · discards [[$\mathrm{Cov}(s_t, s_{t-1})$]]</figcaption>
         </figure>
         <figure class="fpanel">
           <div class="fvid">
@@ -278,7 +293,7 @@
     <article class="wtile">
       <h3 class="k">Multi-step rollout forecasting</h3>
       <span class="v">H = 1..25</span>
-      <p><b>calibrated predictive moments</b> up to 1.0 s ahead via the state–parameter interaction contraction <i>Q</i>(<i>V<sub>x</sub></i>, <i>V<sub>θ</sub></i>).</p>
+      <p><b>calibrated predictive moments</b> up to 1.0 s ahead via the state–parameter interaction contraction [[$Q(V_x, V_\theta)$]].</p>
       <div class="wtile-fig">
         <div class="inner">
           <img src="assets/gantry_results.svg" alt="Closed-loop success rates, multi-step configuration RMSE, and 95% predictive interval coverage across rollout horizons 1 to 25.">
@@ -312,22 +327,22 @@
       <details>
         <summary>Why does endpoint mean field bias learned dynamics even when state means match?<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7l7 7 7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
         <div class="ans">
-          <p>Proposition 2 proves that for fixed parameters, converged endpoint mean-field updates <i>q</i>(<i>y</i>)<i>q</i>(<i>x</i>) solve the <b>exact same linear mean equations</b> as the joint structured belief <i>q</i>(<i>y, x</i>). However, the upward parameter message depends on expected second moments E[<i>x x</i><sup>⊤</sup>] and E[<i>y x</i><sup>⊤</sup>].</p>
-          <p>Discarding the cross-time covariance <i>V<sub>yx</sub></i><sup>S</sup> while shrinking regressor variance to <i>V<sub>x</sub></i><sup>MF</sup> ≼ <i>V<sub>x</sub></i><sup>S</sup> induces classical <b>errors-in-variables attenuation</b> in every subsequent parameter update.</p>
+          <p>Proposition 2 proves that for fixed parameters, converged endpoint mean-field updates [[$q(y)\,q(x)$]] solve the <b>exact same linear mean equations</b> as the joint structured belief [[$q(y, x)$]]. However, the upward parameter message depends on expected second moments [[$\mathbb{E}[x x^\top]$]] and [[$\mathbb{E}[y x^\top]$]].</p>
+          <p>Discarding the cross-time covariance [[$V_{yx}^{\mathrm{S}}$]] while shrinking regressor variance to [[$V_x^{\mathrm{MF}} \preceq V_x^{\mathrm{S}}$]] induces classical <b>errors-in-variables attenuation</b> in every subsequent parameter update.</p>
         </div>
       </details>
       <details>
         <summary>Why do raw VMP parameter intervals undercover, and what does linear response recover?<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7l7 7 7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
         <div class="ans">
-          <p>Factorizing <i>q</i>(<i>y, x</i>)<i>q</i>(<i>θ</i>) computes parameter precision as if the inferred latent state moments were directly observed complete data. When states are noisy, raw conditional covariance <i>V<sub>c</sub></i> omits the missing-information coupling between states and parameters.</p>
-          <p>Differentiating the variational fixed point gives <b><i>V</i><sub>LR</sub> = (<i>I</i> − <i>J</i>)<sup>−1</sup><i>V<sub>c</sub></i></b> (Proposition 3), which we prove in Lean 4 recovers the exact Schur-complement marginal posterior covariance on block-Gaussian systems and raises empirical 95% coverage from 40–61% to 94–98%.</p>
+          <p>Factorizing [[$q(y, x)\,q(\theta)$]] computes parameter precision as if the inferred latent state moments were directly observed complete data. When states are noisy, raw conditional covariance [[$V_c$]] omits the missing-information coupling between states and parameters.</p>
+          <p>Differentiating the variational fixed point gives [[$V_{\mathrm{LR}} = (I - J)^{-1} V_c$]] (Proposition 3), which we prove in Lean 4 recovers the exact Schur-complement marginal posterior covariance on block-Gaussian systems and raises empirical 95% coverage from 40–61% to 94–98%.</p>
         </div>
       </details>
       <details>
         <summary>How does epistemic caution remain well-posed as process noise vanishes?<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7l7 7 7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
         <div class="ans">
-          <p>Contracting parameter variance against raw single-step process precision Σ<sub><i>t</i></sub><sup>−1</sup> diverges in the deterministic-plant limit Σ<sub><i>t</i></sub> → 0. Instead, Proposition 4 takes the variational expectation over <i>q</i>(<i>θ</i>) of the <b>value-convolved backward dynamic energy</b> with precision Ω<sub><i>t</i></sub> = (Σ<sub><i>t</i></sub> + <i>V</i><sub><i>t</i>+1</sub><sup>←</sup>)<sup>−1</sup>.</p>
-          <p>Whenever cost-to-go covariance <i>V</i><sub><i>t</i>+1</sub><sup>←</sup> ≻ 0, Ω<sub><i>t</i></sub> stays finite and induces positive-semidefinite action curvature <i>U<sub>uu,t</sub></i>(Ω<sub><i>t</i></sub>, <i>V<sub>θ</sub></i>) ⪰ 0 that tempers aggressive commands while <i>θ</i> is uncertain and vanishes continuously as <i>V<sub>θ</sub></i> → 0.</p>
+          <p>Contracting parameter variance against raw single-step process precision [[$\Sigma_t^{-1}$]] diverges in the deterministic-plant limit [[$\Sigma_t \to 0$]]. Instead, Proposition 4 takes the variational expectation over [[$q(\theta)$]] of the <b>value-convolved backward dynamic energy</b> with precision [[$\Omega_t = (\Sigma_t + V_{t+1}^{\leftarrow})^{-1}$]].</p>
+          <p>Whenever cost-to-go covariance [[$V_{t+1}^{\leftarrow} \succ 0$]], [[$\Omega_t$]] stays finite and induces positive-semidefinite action curvature [[$U_{uu,t}(\Omega_t, V_\theta) \succeq 0$]] that tempers aggressive commands while [[$\theta$]] is uncertain and vanishes continuously as [[$V_\theta \to 0$]].</p>
         </div>
       </details>
       <details>
