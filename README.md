@@ -1,8 +1,8 @@
 # Structured Variational Message Passing for Online Identification and Uncertainty-Aware Control
 
-**Albert Podusenko and Thijs van de Laar**
+**Albert Podusenko and Thijs van de Laar** · *arXiv Preprint (2026)*
 
-**[Project Website](https://albertpod.github.io/variational-dynamics/) · [Paper (PDF)](paper/main.pdf) · [Companion Derivations (PDF)](supplement/derivations.pdf) · [Lean 4 Proofs](lean/CTransition.lean)**
+**[Project Website](https://albertpod.github.io/variational-dynamics/) · [arXiv Preprint (PDF)](paper/main.pdf) · [Companion Derivations (PDF)](supplement/derivations.pdf) · [Lean 4 Proofs](lean/CTransition.lean)**
 
 This repository provides:
 1. **`ctransition/`** — a self-contained, pure-NumPy implementation of multivariate structured variational message passing (VMP) for continuous dynamical transition factors $f(y, x, \theta, W) = \mathcal{N}(y \mid K(\theta)x, W^{-1})$, including audited linear-response covariance calibration, recursive two-level node composition, companion-noise-free $\mathrm{VAR}(p)$ transitions, and value-convolved uncertainty-aware backward control messages;
@@ -69,3 +69,18 @@ make paper supplement site
 `ctransition/` is intentionally written in plain `float64` NumPy with zero JIT or graph-framework dependencies so every update rule reads 1-to-1 alongside the manuscript equations and [`lean/CTransition.lean`](lean/CTransition.lean). Because the calculus reduces to fixed-size Cholesky solves and small dense contractions—with no dynamic factor-graph scheduler in the loop—even uncompiled single-threaded NumPy executes the full two-level VMP step, online linear-response calibration, and relinearized 30-step backward epistemic controller in `15.5 ms` (`>60 Hz`, `2.5×` faster than the `40 ms` physical tick). For hard real-time embedded robotics (`>1 kHz` control loops), the same fixed-dimension matrix algebra translates directly to **Rust or C++** (`nalgebra` / `faer` / `Eigen`) with zero heap allocation in the control loop.
 
 See [`docs/REPRODUCIBILITY.md`](docs/REPRODUCIBILITY.md) for environment pins and protocol specifications.
+
+---
+
+## Citation
+
+```bibtex
+@article{podusenko2026structured,
+  title   = {Structured Variational Message Passing for Online Identification
+             and Uncertainty-Aware Control},
+  author  = {Podusenko, Albert and van de Laar, Thijs},
+  journal = {arXiv preprint},
+  year    = {2026},
+  url     = {https://albertpod.github.io/variational-dynamics/}
+}
+```

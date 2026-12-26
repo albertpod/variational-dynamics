@@ -210,7 +210,7 @@ def test_arxiv_bundle() -> None:
     assert archive.exists() and archive.stat().st_size > 50_000
     with tarfile.open(archive, mode="r:gz") as tar:
         names = set(tar.getnames())
-        assert "00README.json" in names
+        assert "00README.json" not in names, "Let arXiv Submission v1.5 generate 00README.json natively"
         assert "main.tex" in names
         assert "main_refs.tex" in names
         assert "anc/derivations.pdf" in names

@@ -5,8 +5,7 @@ Outputs:
   - build/variational_dynamics_arxiv.tar.gz:
       POSIX tar.gz archive stripped of macOS extended attributes, compiled main.pdf,
       and unused .bib/.svg files, containing:
-        * 00README.json (declaring main.tex as top-level pdflatex source)
-        * main.tex (with \\pdfoutput=1 prepended on line 1 for arXiv AutoTeX)
+        * main.tex (with \\pdfoutput=1 prepended on line 1 for arXiv AutoTeX / Submission v1.5)
         * main_refs.tex
         * tables/gantry_results.tex
         * figures/{factor_graph_architecture,foundations_calibration,gantry_strip,gantry_results}.pdf
@@ -19,7 +18,6 @@ Outputs:
 from __future__ import annotations
 
 import io
-import json
 from pathlib import Path
 import tarfile
 
@@ -79,15 +77,6 @@ def build_arxiv_package() -> Path:
     else:
         arxiv_main_tex = main_tex
 
-    readme_spec = {
-        "sources": [
-            {"filename": "main.tex", "usage": "toplevel"},
-            {"filename": "anc/derivations.pdf", "usage": "ancillary"},
-            {"filename": "anc/CTransition.lean", "usage": "ancillary"},
-        ],
-        "process": {"compiler": "pdflatex"},
-    }
-
     required_files: list[tuple[str, Path]] = [
         ("main_refs.tex", PAPER_DIR / "main_refs.tex"),
         ("tables/gantry_results.tex", PAPER_DIR / "tables/gantry_results.tex"),
@@ -100,7 +89,6 @@ def build_arxiv_package() -> Path:
             raise FileNotFoundError(f"Missing required arXiv source file: {src.relative_to(ROOT)}")
 
     with tarfile.open(ARCHIVE_PATH, mode="w:gz", format=tarfile.PAX_FORMAT) as tar:
-        _add_bytes(tar, "00README.json", (json.dumps(readme_spec, indent=2) + "\n").encode("utf-8"))
         _add_bytes(tar, "main.tex", arxiv_main_tex.encode("ascii"))
         for arcname, src in required_files:
             _add_bytes(tar, arcname, src.read_bytes())
