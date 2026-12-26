@@ -1,0 +1,30 @@
+# TeX build intermediates (paper/main.pdf and supplement/derivations.pdf are tracked)
+paper/*.aux
+paper/*.bbl
+paper/*.blg
+paper/*.log
+paper/*.out
+paper/*.xdv
+supplement/*.aux
+supplement/*.bbl
+supplement/*.blg
+supplement/*.log
+supplement/*.out
+supplement/*.toc
+supplement/*.xdv
+
+# Python & OS caches
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv*/
+.DS_Store
+
+# Lean build artifacts
+lean/.lake/
+
+# Generated deliverables (built deterministically from paper/, supplement/, and site/)
+build/

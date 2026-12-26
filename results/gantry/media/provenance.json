@@ -1,0 +1,25 @@
+{
+  "development_seed": 1502,
+  "excluded_from_test_statistics": true,
+  "test_seed_range": [
+    2000,
+    2019
+  ],
+  "mujoco_version": "4.2.0",
+  "renderer": "C++17 multi-threaded studio PBR raytracer (#FFFFFF cyclorama)",
+  "videos": [
+    "hero_gantry.mp4",
+    "regime_heavy.mp4",
+    "regime_highgain.mp4",
+    "regime_drop.mp4",
+    "regime_noise.mp4",
+    "cmp_drop_ours.mp4",
+    "cmp_drop_static.mp4",
+    "cmp_drop_mf.mp4",
+    "cmp_fast_ours.mp4",
+    "cmp_fast_ce.mp4",
+    "cmp_fast_raw.mp4",
+    "comparison_adaptation.mp4",
+    "comparison_caution.mp4"
+  ]
+}

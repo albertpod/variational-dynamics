@@ -1,0 +1,6 @@
+comparator,success_gain_pp,success_ci_low,success_ci_high,error_reduction_cm,error_ci_low,error_ci_high
+structured_ce,0.0,0.0,0.0,-0.006,-0.016,0.004
+structured_raw,8.75,3.75,13.75,0.319,0.232,0.405
+static_vmp,6.25,2.5,11.25,0.175,0.145,0.206
+mean_field,72.5,68.75,75.0,106.332,102.765,109.574
+joint_ekf,15.0,8.75,21.25,0.017,-0.018,0.052

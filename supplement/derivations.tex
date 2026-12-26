@@ -1,0 +1,1535 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{booktabs,graphicx}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage{hyperref}
+
+\providecommand{\citep}[1]{\cite{#1}}
+\providecommand{\citet}[1]{\cite{#1}}
+\DeclareMathSizes{12}{12}{9}{7}
+\DeclareMathSizes{14.4}{14.4}{10}{7}
+\DeclareMathSizes{17.28}{17.28}{12}{9}
+\setlength{\emergencystretch}{2em}
+\renewcommand{\triangleq}{\stackrel{\Delta}{=}}
+
+\definecolor{linkblue}{HTML}{0066CC}
+\hypersetup{colorlinks=true,citecolor=linkblue,linkcolor=linkblue,urlcolor=linkblue}
+\allowdisplaybreaks
+
+\newcommand{\Normal}{\mathcal N}
+\newcommand{\Wishart}{\mathcal W}
+\newcommand{\E}{\mathbb E}
+\newcommand{\R}{\mathbb R}
+\newcommand{\tr}{\operatorname{tr}}
+\newcommand{\vecop}{\operatorname{vec}}
+\newcommand{\matop}{\operatorname{mat}}
+\newcommand{\kron}{\otimes}
+\newcommand{\T}{\top}
+\newcommand{\NatNormal}{\mathcal N_{\!\xi}}
+\newcommand{\Cov}{\operatorname{Cov}}
+\newcommand{\const}{\mathrm{const}}
+
+\title{\textbf{Structured Variational Message Passing for\\Online Identification and Uncertainty-Aware Control}\\[4pt]
+\large Companion Mathematical Derivations}
+\author{Albert Podusenko \qquad Thijs van de Laar}
+
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This document is the self-contained mathematical companion to
+``Structured Variational Message Passing for Online Identification and Uncertainty-Aware Control.''
+It derives the
+mean-field and structured Gaussian messages, the parameter and precision
+messages, the normalized factor average energy, and the reshape identities
+from one normalized
+transition density.  The vector autoregressive (VAR) rules are then obtained only by
+substitution into those general results.  In particular, the VAR construction
+uses a rectangular stochastic transition for the newly generated state and
+separate deterministic constraints for companion-state copies.  For \(p>1\),
+it neither pads the singular companion covariance with artificial noise nor inverts or
+pseudoinverts the transition matrix.  Column-major vectorization, affine
+linearization, and the Wishart scale convention are fixed throughout to remove
+the main sources of otherwise silent discrepancies.
+The structured calculation retains the cross-time state covariance without
+changing the Gaussian or Wishart message families.  The same four-port node
+also composes recursively: an upper node's Gaussian
+output can be the dynamics-parameter input of a lower node without a new local
+rule.
+For control, a finite chain of locally Gaussian nodes and Gaussian optimality
+factors admits an exact backward recursion by convolution and Schur complement;
+we distinguish the controlled transition, its outgoing action message, and the
+normalized action belief used by the controller.
+\end{abstract}
+
+\tableofcontents
+
+\section{Model, conventions, and assumptions}
+\label{sec:conventions}
+
+Let
+\begin{equation}
+  y\in\R^{d_y},\qquad x\in\R^{d_x},\qquad
+  a\in\R^{d_a},\qquad W\in\mathbb S_{++}^{d_y}.
+\end{equation}
+The continuous transition factor is the normalized density
+\begin{align}
+ f(y,x,a,W)
+ &=\Normal\!\left(y\mid K(a)x,W^{-1}\right),
+ \label{eq:factor}\\
+ \log f
+ &=-\frac{d_y}{2}\log(2\pi)+\frac12\log|W|
+   -\frac12[y-K(a)x]^{\T}W[y-K(a)x].
+ \label{eq:logfactor}
+\end{align}
+The symbol \(f\) is a conditional density in \(y\) and a factor potential in
+the remaining arguments.  The matrix map
+\(K:\R^{d_a}\rightarrow\R^{d_y\times d_x}\) is differentiable.
+The main manuscript denotes this dynamics-parameter vector by \(\theta\) to
+distinguish it from an action.  This derivation retains the conventional symbol
+\(a\); actions and other exogenous inputs are always denoted by \(u\).
+
+A Gaussian in information form is written
+\begin{equation}
+ \NatNormal(z\mid\eta,R)
+ \propto\exp\!\left(\eta^{\T}z-\frac12z^{\T}Rz\right).
+ \label{eq:informationnormal}
+\end{equation}
+If \(R\succ0\), its covariance and mean are \(R^{-1}\) and \(R^{-1}\eta\).
+For a Wishart distribution we use the \emph{scale} convention
+\begin{equation}
+ \Wishart(W\mid\nu,V)
+ \propto |W|^{(\nu-d_y-1)/2}
+ \exp\!\left[-\frac12\tr(V^{-1}W)\right].
+ \label{eq:wishartconvention}
+\end{equation}
+Thus \(\E[W]=\nu V\).  Implementations that store an inverse scale should
+translate every occurrence of \(V^{-1}\) literally.
+
+Except when explicitly stated otherwise, the variational posterior separates
+the parameters and precision from the endpoints:
+\begin{equation}
+ q(a)=\Normal(a\mid m_a,V_a),\qquad
+ q(W)\ \text{independent of}\ q(a)\ \text{and the endpoint cluster}.
+ \label{eq:independence}
+\end{equation}
+Write \(\bar W=\E[W]\).  We consider two endpoint constraints:
+\begin{align}
+ \text{mean field:}\quad &q(y)q(x)q(a)q(W),
+ \label{eq:mfconstraint}\\
+ \text{structured endpoints:}\quad &q(y,x)q(a)q(W).
+ \label{eq:structuredconstraint}
+\end{align}
+The second constraint retains the cross moment between consecutive states
+while keeping \(q(a)\) and \(q(W)\) separate from the endpoint cluster.
+
+\paragraph{Meaning of action-conditioned.}
+The symbols \(x\) and \(y\) denote the mathematical input and output of the
+four-port node; they do not merge a control with a semantic state.  An
+autonomous transition has \(p(s_{t+1}\mid s_t)\).  An
+\emph{action-conditioned} transition instead has
+\(p(s_{t+1}\mid s_t,u_t)\): the distribution of the next state depends on a
+separate action variable.  Connect it to the four-port node through the
+deterministic feature factor
+\begin{equation}
+ r_t=\phi(s_t,u_t),\qquad x=r_t,\qquad y=s_{t+1}.
+ \label{eq:featurefactor}
+\end{equation}
+Thus the node represents
+\begin{equation}
+ p(s_{t+1}\mid s_t,u_t,a,W)
+ =\Normal\!\left(s_{t+1}\mid K(a)\phi(s_t,u_t),W^{-1}\right).
+ \label{eq:actionconditionednode}
+\end{equation}
+For the affine controlled model,
+\(\phi(s_t,u_t)=[s_t^{\T},u_t^{\T},1]^{\T}\) and
+\(K(a)=[A_t\ B_t\ c_t]\), so the mean is
+\(A_ts_t+B_tu_t+c_t\).  The regressor \(r_t\) is a deterministic feature, not
+an augmented semantic state.
+With observed \(u_t\) and affine \(\phi\), the structured state belief
+\(q(s_t,s_{t+1})\) induces the joint moments required for \(q(y,x)\); the
+control and intercept blocks have zero covariance.  If \(u_t\) is inferred,
+it remains an explicit variable in a local Gaussian cluster with \(s_t\), and
+the deterministic factor transports separate state and action messages.  No
+formula below requires an action to be redefined as part of the state.
+
+\section{The local affine matrix surrogate}
+\label{sec:affine}
+
+Choose an expansion point \(\hat a\).  For row
+\(i\in\{1,\ldots,d_y\}\), set
+\begin{align}
+ k_i&=K(\hat a)_{i:}^{\T}\in\R^{d_x},
+ &F_i&=\left.
+ \frac{\partial K(a)_{i:}^{\T}}{\partial a^{\T}}
+ \right|_{a=\hat a}\in\R^{d_x\times d_a},
+ \label{eq:jacobian}\\
+ c_i&=k_i-F_i\hat a\in\R^{d_x}.
+ \label{eq:intercept}
+\end{align}
+The first-order surrogate is therefore
+\begin{equation}
+ K(a)_{i:}^{\T}\simeq c_i+F_i a.
+ \label{eq:affinerow}
+\end{equation}
+Let \(C\in\R^{d_y\times d_x}\) collect the row vectors \(c_i^{\T}\).  We use
+\(\hat a=m_a\), so the surrogate mean is
+\begin{equation}
+ \bar A=C+
+ \begin{bmatrix}(F_1m_a)^{\T}\\[-1mm]\vdots\\(F_{d_y}m_a)^{\T}\end{bmatrix}
+ =K(m_a).
+ \label{eq:Abar}
+\end{equation}
+For an affine \(K\), Eqs.~\eqref{eq:affinerow}--\eqref{eq:Abar} are exact and
+do not depend on the expansion point.  For a nonlinear \(K\), all subsequent
+equalities apply to the local surrogate and are approximations to the original
+factor.  The intercept \(c_i\) cannot generally be discarded: doing so would
+replace an affine tangent by a homogeneous linear map.
+
+Define \(\delta a=a-m_a\) and
+\begin{equation}
+ K(a)=\bar A+\Delta A,\qquad
+ \Delta A_{i:}^{\T}=F_i\delta a,
+ \qquad \E[\Delta A]=0.
+ \label{eq:deltaA}
+\end{equation}
+
+\section{The two parameter-uncertainty contractions}
+\label{sec:contractions}
+
+Every endpoint and precision correction caused by \(V_a\) can be expressed
+with two contractions.  Define
+\begin{align}
+ U&=\sum_{i=1}^{d_y}\sum_{j=1}^{d_y}
+     \bar W_{ij}F_iV_aF_j^{\T}
+     \in\R^{d_x\times d_x},
+ \label{eq:U}\\
+ Q(S)_{ij}&=\tr(F_i^{\T}SF_jV_a),
+ \qquad S\in\R^{d_x\times d_x}.
+ \label{eq:Q}
+\end{align}
+
+\subsection{Input-side identity}
+
+Insert Eq.~\eqref{eq:deltaA} into the quadratic matrix expectation:
+\begin{align}
+ \E[K(a)^{\T}\bar W K(a)]
+ &=\E[(\bar A+\Delta A)^{\T}\bar W(\bar A+\Delta A)]\\
+ &=\bar A^{\T}\bar W\bar A
+   +\bar A^{\T}\bar W\E[\Delta A]
+   +\E[\Delta A]^{\T}\bar W\bar A
+   +\E[\Delta A^{\T}\bar W\Delta A]\\
+ &=\bar A^{\T}\bar W\bar A
+   +\sum_{i,j}\bar W_{ij}
+     \E[F_i\delta a\delta a^{\T}F_j^{\T}]\\
+ &=\boxed{\bar A^{\T}\bar W\bar A+U}.
+ \label{eq:inputidentity}
+\end{align}
+
+\subsection{Output-side identity}
+
+For fixed \(S\), the \((i,j)\) element of the remaining quadratic term is
+\begin{align}
+ \E[(\Delta A S\Delta A^{\T})_{ij}]
+ &=\E[(F_i\delta a)^{\T}S(F_j\delta a)]\\
+ &=\E[\delta a^{\T}F_i^{\T}SF_j\delta a]\\
+ &=\tr(F_i^{\T}SF_j\E[\delta a\delta a^{\T}])\\
+ &=Q(S)_{ij}.
+\end{align}
+Consequently,
+\begin{equation}
+ \E[K(a)S K(a)^{\T}]
+ =\boxed{\bar A S\bar A^{\T}+Q(S)}.
+ \label{eq:outputidentity}
+\end{equation}
+
+These contractions provide useful sign checks.  For any \(b\in\R^{d_x}\),
+\begin{equation}
+ b^{\T}Ub
+ =\E[(\Delta A b)^{\T}\bar W(\Delta A b)]\geq0.
+\end{equation}
+Likewise, if \(S\succeq0\), then for any \(v\in\R^{d_y}\),
+\begin{equation}
+ v^{\T}Q(S)v
+ =\E[(\Delta A^{\T}v)^{\T}S(\Delta A^{\T}v)]\geq0.
+\end{equation}
+Hence \(U\succeq0\) and \(Q(S)\succeq0\), apart from floating-point error.
+
+\subsection{Predictive covariance with an uncertain input}
+
+Let \(x\) be independent of \(a\), with mean \(m_x\), covariance \(V_x\), and
+second moment \(S_{xx}=V_x+m_xm_x^{\T}\).  Let the additive transition
+innovation have zero mean and covariance \(\Sigma_\epsilon\), independent of
+both variables.  For
+\begin{equation}
+ y=K(a)x+\epsilon,
+\end{equation}
+the predictive mean is
+\begin{equation}
+ \E[y]=\E[K(a)]\E[x]=\bar A m_x.
+\end{equation}
+Using Eq.~\eqref{eq:outputidentity} with the full input second moment,
+\begin{align}
+ \Cov(y)
+ &=\E[K(a)xx^{\T}K(a)^{\T}]
+   -\bar A m_xm_x^{\T}\bar A^{\T}+\Sigma_\epsilon\\
+ &=\bar A S_{xx}\bar A^{\T}+Q(S_{xx})
+   -\bar A m_xm_x^{\T}\bar A^{\T}+\Sigma_\epsilon\\
+ &=\boxed{\Sigma_\epsilon+\bar A V_x\bar A^{\T}+Q(S_{xx}).}
+ \label{eq:predictivecovariance}
+\end{align}
+The argument of \(Q\) is \(S_{xx}\), not merely \(m_xm_x^{\T}\).  The
+difference \(Q(V_x)\) is the interaction between input uncertainty and
+parameter uncertainty.  A rule that adds a parameter-covariance term evaluated
+only at the mean input omits this interaction and becomes increasingly
+overconfident under multi-step propagation.
+
+For the reshape map \(K(a)=A\), write the full covariance of
+\(a=\vecop(A)\) in column blocks
+\(V_{A,jk}=\Cov(A_{:j},A_{:k})\).  Equation~\eqref{eq:reshapeQ} gives the
+implementation form
+\begin{equation}
+ Q(S_{xx})=\sum_{j=1}^{d_x}\sum_{k=1}^{d_x}
+ S_{xx,jk}V_{A,jk}.
+ \label{eq:predictiveblockcontraction}
+\end{equation}
+For the deterministic regressor
+\(r_t=[s_t^{\T},u_t^{\T},1]^{\T}\) with observed control, \(V_{r_t}\) has a
+nonzero posterior block only for \(s_t\); the control and constant coordinates
+have zero covariance.  Setting the node input \(x=r_t\) gives the exact
+contraction used by the rollout experiment without calling \(r_t\) a state.
+
+\section{Mean-field endpoint messages}
+\label{sec:meanfield}
+
+For variational message passing (VMP), the outgoing log-message to a variable is the expectation of
+Eq.~\eqref{eq:logfactor} over all other variables, with terms independent of
+the target absorbed into a constant.
+
+\subsection{Message to the output \(y\)}
+
+Keep only terms depending on \(y\).  Under
+Eq.~\eqref{eq:mfconstraint}, \(K(a)\), \(W\), and \(x\) are mutually
+independent:
+\begin{align}
+ \E_{x,a,W}[\log f]
+ &= -\frac12y^{\T}\bar W y
+   +y^{\T}\E[W]\E[K(a)]\E[x]+\const\\
+ &= -\frac12y^{\T}\bar W y
+   +y^{\T}\bar W\bar A m_x+\const.
+\end{align}
+Therefore the natural parameters are
+\(\eta_y=\bar W\bar A m_x\) and \(R_y=\bar W\), giving
+\begin{equation}
+ \boxed{\nu_y(y)=\Normal(y\mid\bar A m_x,\bar W^{-1}).}
+ \label{eq:mfy}
+\end{equation}
+Neither \(V_x\) nor \(V_a\) appears in this VMP message: their contributions
+are constant with respect to the target \(y\) after taking the expected log.
+This expression must not be reinterpreted as the posterior predictive density,
+which does contain those covariance contributions.
+
+\subsection{Message to the input \(x\)}
+
+The \(x\)-dependent terms are
+\begin{align}
+ \E_{y,a,W}[\log f]
+ &=x^{\T}\E[K(a)^{\T}]\bar Wm_y
+   -\frac12x^{\T}\E[K(a)^{\T}\bar WK(a)]x+\const\\
+ &=x^{\T}\bar A^{\T}\bar Wm_y
+   -\frac12x^{\T}(\bar A^{\T}\bar W\bar A+U)x+\const,
+\end{align}
+where Eq.~\eqref{eq:inputidentity} was used in the second line.  Hence
+\begin{equation}
+ \boxed{
+ \nu_x(x)=\NatNormal\!\left(
+ x\mid\bar A^{\T}\bar Wm_y,
+ \bar A^{\T}\bar W\bar A+U
+ \right).}
+ \label{eq:mfx}
+\end{equation}
+The asymmetric appearance of \(V_a\) in Eqs.~\eqref{eq:mfy} and
+\eqref{eq:mfx} follows from the VMP operation; it is not a missing predictive
+variance in Eq.~\eqref{eq:mfy}.
+
+\subsection{Closed-form Gaussian-chain mean-field fixed point}
+
+The sequence baseline need not be approximated by a finite number of inner
+coordinate updates.  Stack a conditionally Gaussian trajectory into \(s\) and
+write its joint log density, after holding the current parameter moments fixed,
+as
+\begin{equation}
+ \log p(s\mid\text{current moments})
+ =-\tfrac12 s^{\T}Js+h^{\T}s+\const,
+ \qquad J\succ0.
+ \label{eq:chaincanonical}
+\end{equation}
+Partition \(s=(s_0,\ldots,s_T)\) and impose
+\(q(s)=\prod_{t=0}^{T}q_t(s_t)\).  The coordinate update is
+\begin{equation}
+ q_t(s_t)=\Normal\!\left(
+ s_t\middle|
+ J_{tt}^{-1}\!\left(h_t-\sum_{j\ne t}J_{tj}m_j\right),
+ J_{tt}^{-1}
+ \right).
+ \label{eq:chainmfcoordinate}
+\end{equation}
+At a fixed point, Eq.~\eqref{eq:chainmfcoordinate} gives blockwise
+\(\sum_jJ_{tj}m_j=h_t\), hence
+\begin{equation}
+ \boxed{m=J^{-1}h,\qquad
+ \Cov_q(s_t)=J_{tt}^{-1},\qquad
+ \Cov_q(s_t,s_j)=0\ \ (t\ne j).}
+ \label{eq:chainmffixedpoint}
+\end{equation}
+Thus Gaussian endpoint mean field has the exact joint-posterior means but
+local conditional variances and no cross-time covariance.  The sequence
+baseline uses Eq.~\eqref{eq:chainmffixedpoint} directly, so its comparison does
+not depend on an arbitrary inner-sweep count.
+
+\section{Structured endpoint messages}
+\label{sec:structured}
+
+Under Eq.~\eqref{eq:structuredconstraint}, take the expected log factor only
+over \(q(a)q(W)\).  Expanding the residual quadratic and applying
+Eq.~\eqref{eq:inputidentity} gives
+\begin{align}
+ \E_{a,W}[\log f]
+={}&-\frac12y^{\T}\bar Wy+y^{\T}\bar W\bar A x\\
+ &-\frac12x^{\T}(\bar A^{\T}\bar W\bar A+U)x+\const.
+ \label{eq:structuredlog}
+\end{align}
+It follows that the substitute factor can be written
+\begin{equation}
+ \widetilde f(y,x)
+ \propto
+ \NatNormal(x\mid0,U)
+ \Normal(y\mid\bar A x,\bar W^{-1}).
+ \label{eq:substitutefactor}
+\end{equation}
+The first term is an unnormalized Gaussian potential and may be semidefinite;
+the product with incoming messages must be proper for marginalization.
+
+\subsection{Joint marginal}
+
+Let the incoming messages be
+\begin{equation}
+ \mu_y(y)=\NatNormal(y\mid\eta_y,R_y),\qquad
+ \mu_x(x)=\NatNormal(x\mid\eta_x,R_x).
+ \label{eq:incoming}
+\end{equation}
+Equation~\eqref{eq:structuredlog} has joint precision
+\begin{equation}
+ R_f=
+ \begin{bmatrix}
+   \bar W&-\bar W\bar A\\
+   -\bar A^{\T}\bar W&U+\bar A^{\T}\bar W\bar A
+ \end{bmatrix}.
+ \label{eq:factorprecision}
+\end{equation}
+Multiplication by Eq.~\eqref{eq:incoming} adds natural parameters, so
+\begin{align}
+ q(y,x)
+ &=\NatNormal\!\left(
+ \begin{bmatrix}y\\x\end{bmatrix}
+ \middle|
+ \begin{bmatrix}\eta_y\\\eta_x\end{bmatrix},R_q
+ \right),
+ \label{eq:jointq}\\
+ R_q
+ &=\begin{bmatrix}
+ R_y+\bar W&-\bar W\bar A\\
+ -\bar A^{\T}\bar W&
+ R_x+U+\bar A^{\T}\bar W\bar A
+ \end{bmatrix}.
+ \label{eq:jointprecision}
+\end{align}
+When \(R_q\succ0\), its inverse gives all endpoint covariance blocks,
+including \(V_{xy}\), which is required by the parameter update.  No inverse
+of \(\bar A\) occurs; rectangular and rank-deficient transitions are allowed.
+
+\subsection{Forward message}
+
+Remove the incoming \(y\)-message and integrate \(x\):
+\begin{equation}
+ \nu_y(y)\propto\int
+ \mu_x(x)\NatNormal(x\mid0,U)
+ \Normal(y\mid\bar A x,\bar W^{-1})\,dx.
+ \label{eq:forwardintegral}
+\end{equation}
+The first two factors in the integrand have precision and natural vector
+\begin{equation}
+ P=R_x+U,\qquad \eta_x.
+ \label{eq:P}
+\end{equation}
+Assuming \(P\succ0\), they define the Gaussian moments
+\(P^{-1}\eta_x\) and \(P^{-1}\).  Propagating those moments through the linear
+Gaussian in Eq.~\eqref{eq:forwardintegral} gives
+\begin{equation}
+ \boxed{
+ \nu_y(y)=\Normal\!\left(
+ y\mid\bar A P^{-1}\eta_x,
+ \bar W^{-1}+\bar A P^{-1}\bar A^{\T}
+ \right),\qquad P=R_x+U.}
+ \label{eq:structuredforward}
+\end{equation}
+Thus \(U\) reweights the incoming belief before propagation.  Replacing
+\(P\) by \(R_x\) is a certainty-equivalent rule and is inconsistent with the
+joint precision in Eq.~\eqref{eq:jointprecision}.
+
+\subsection{Backward message}
+
+Remove the incoming \(x\)-message and integrate \(y\):
+\begin{equation}
+ \nu_x(x)\propto\NatNormal(x\mid0,U)
+ \int\mu_y(y)\Normal(y\mid\bar A x,\bar W^{-1})\,dy.
+ \label{eq:backwardintegral}
+\end{equation}
+Put \(B=R_y+\bar W\).  Completing the square in \(y\) gives
+\begin{align}
+ &-\frac12y^{\T}By
+ +y^{\T}(\eta_y+\bar W\bar A x)
+ -\frac12x^{\T}\bar A^{\T}\bar W\bar A x\\
+ &=-\frac12[y-B^{-1}(\eta_y+\bar W\bar A x)]^{\T}
+ B[y-B^{-1}(\eta_y+\bar W\bar A x)]\\
+ &\quad+\frac12(\eta_y+\bar W\bar A x)^{\T}
+ B^{-1}(\eta_y+\bar W\bar A x)
+ -\frac12x^{\T}\bar A^{\T}\bar W\bar A x.
+\end{align}
+After integration, the \(x\)-dependent quadratic has precision
+\begin{equation}
+ \bar A^{\T}[\bar W-\bar W B^{-1}\bar W]\bar A,
+\end{equation}
+and natural vector \(\bar A^{\T}\bar W B^{-1}\eta_y\).  Define
+\begin{align}
+ T_y
+ &=\bar W-\bar W(R_y+\bar W)^{-1}\bar W
+ \label{eq:Tyinfo}\\
+ &=(R_y^{-1}+\bar W^{-1})^{-1}.
+ \label{eq:Tycov}
+\end{align}
+The first form is preferable if messages are stored in information form.
+Since \(\bar W B^{-1}R_y=T_y\) and \(\eta_y=R_ym_y\), the natural vector is
+\(\bar A^{\T}T_y m_y\).  Including the first factor in
+Eq.~\eqref{eq:backwardintegral} yields
+\begin{equation}
+ \boxed{
+ \nu_x(x)=\NatNormal\!\left(
+ x\mid\bar A^{\T}T_y m_y,
+ U+\bar A^{\T}T_y\bar A
+ \right).}
+ \label{eq:structuredbackward}
+\end{equation}
+
+\section{Gaussian message to the matrix parameters}
+\label{sec:parametermessage}
+
+This derivation applies under either endpoint constraint.  Define the full
+second moments
+\begin{equation}
+ S_{xx}=\E[xx^{\T}],\quad
+ S_{xy}=\E[xy^{\T}],\quad
+ S_{yx}=S_{xy}^{\T},\quad
+ S_{yy}=\E[yy^{\T}].
+ \label{eq:moments}
+\end{equation}
+Mean field uses \(S_{xy}=m_xm_y^{\T}\).  The structured constraint uses
+\begin{equation}
+ S_{xy}=V_{xy}+m_xm_y^{\T}.
+ \label{eq:crossmoment}
+\end{equation}
+
+Under the affine surrogate, define \(H(x)\in\R^{d_y\times d_a}\) by
+\begin{equation}
+ H(x)_{i:}=x^{\T}F_i.
+ \label{eq:H}
+\end{equation}
+Then
+\begin{equation}
+ K(a)x=Cx+H(x)a,
+ \qquad r=y-K(a)x=y-Cx-H(x)a.
+ \label{eq:residualH}
+\end{equation}
+Only the residual quadratic in Eq.~\eqref{eq:logfactor} depends on \(a\).
+Expanding it gives
+\begin{align}
+ -\frac12r^{\T}\bar Wr
+={}&-\frac12a^{\T}H^{\T}\bar WHa
+ +a^{\T}H^{\T}\bar W(y-Cx)+\const.
+ \label{eq:aquadratic}
+\end{align}
+For the quadratic coefficient,
+\begin{align}
+ \E[H^{\T}\bar W H]
+ &=\sum_{i,j}\bar W_{ij}
+   \E[(F_i^{\T}x)(x^{\T}F_j)]\\
+ &=\sum_{i,j}\bar W_{ij}F_i^{\T}S_{xx}F_j.
+ \label{eq:Raproof}
+\end{align}
+For the linear coefficient,
+\begin{align}
+ \E[H^{\T}\bar W(y-Cx)]
+ &=\sum_{i,j}\bar W_{ij}
+   \E[F_i^{\T}x(y_j-c_j^{\T}x)]\\
+ &=\sum_{i,j}\bar W_{ij}F_i^{\T}
+   (S_{xy,:j}-S_{xx}c_j),
+ \label{eq:etaproof}
+\end{align}
+where \(S_{xy,:j}=\E[xy_j]\).  Comparing Eq.~\eqref{eq:aquadratic} with
+Eq.~\eqref{eq:informationnormal} gives
+\begin{align}
+ \nu_a(a)&=\NatNormal(a\mid\eta_a,R_a),
+ \label{eq:amessage}\\
+ &\boxed{R_a=\sum_{i,j}\bar W_{ij}F_i^{\T}S_{xx}F_j,}
+ \label{eq:Ra}\\
+ &\boxed{\eta_a=\sum_{i,j}\bar W_{ij}F_i^{\T}
+ (S_{xy,:j}-S_{xx}c_j).}
+ \label{eq:etaa}
+\end{align}
+The intercept contribution in Eq.~\eqref{eq:etaa} is required for a nonlinear
+local surrogate or any genuinely affine \(K\).  It vanishes only when \(C=0\).
+
+With a Gaussian prior in natural form
+\(\NatNormal(a\mid\eta_0,R_0)\) and repeated transition factors indexed by
+\(t\), message multiplication gives
+\begin{equation}
+ R_{a,\mathrm{post}}=R_0+\sum_tR_{a,t},\qquad
+ \eta_{a,\mathrm{post}}=\eta_0+\sum_t\eta_{a,t}.
+ \label{eq:accumulatea}
+\end{equation}
+
+\subsection{Exact factorization-gap identity}
+
+Equation~\eqref{eq:chainmffixedpoint} makes the boundary between the two
+endpoint constraints explicit.  Using superscripts \({\rm S}\) and \({\rm MF}\)
+for structured and mean-field quantities, at fixed current parameter moments
+let \(V_x^{\rm S}\) and \(V_{xy}^{\rm S}\) be blocks of the structured Gaussian
+covariance and let \(V_x^{\rm MF}=J_{xx}^{-1}\) be the local mean-field block.
+The means agree, so
+\begin{equation}
+ \Delta S_{xx}=V_x^{\rm S}-V_x^{\rm MF},\qquad
+ \Delta S_{xy}=V_{xy}^{\rm S}.
+ \label{eq:deltasufficient}
+\end{equation}
+Subtracting the mean-field version of Eqs.~\eqref{eq:Ra}--\eqref{eq:etaa}
+from the structured version gives the exact identities
+\begin{align}
+ R_a^{\rm S}-R_a^{\rm MF}
+ &=\sum_{i,j}\bar W_{ij}F_i^{\T}
+   (V_x^{\rm S}-V_x^{\rm MF})F_j,
+ \label{eq:generalRgap}\\
+ \eta_a^{\rm S}-\eta_a^{\rm MF}
+ &=\sum_{i,j}\bar W_{ij}F_i^{\T}
+ \left(V_{xy,:j}^{\rm S}-(V_x^{\rm S}-V_x^{\rm MF})c_j\right).
+ \label{eq:generaletagap}
+\end{align}
+For \(K(a)=\matop(a)\), where \(C=0\), these reduce to
+\begin{equation}
+ \boxed{
+ R_a^{\rm S}-R_a^{\rm MF}
+ =(V_x^{\rm S}-V_x^{\rm MF})\kron\bar W,\qquad
+ \eta_a^{\rm S}-\eta_a^{\rm MF}
+ =\vecop(\bar W V_{yx}^{\rm S}).}
+ \label{eq:reshapefactorizationgap}
+\end{equation}
+For repeated factors, sum the right-hand sides over transitions.  The result is
+conditional on the current parameter moments; subsequent outer updates can
+amplify the discrepancy.  Conversely, if both covariance terms are small,
+structured and converged mean-field parameter messages must be close.  These
+identities therefore diagnose when the endpoint constraints can differ.
+
+\section{Recursive composition of the same node}
+\label{sec:composition}
+
+The four-port interface closes under Gaussian message passing.  Consider the
+two factors
+\begin{align}
+ g(a_t,a_{t-1},b,W_a)
+ &=\Normal(a_t\mid K_a(b)a_{t-1},W_a^{-1}),
+ \label{eq:uppernode}\\
+ f(x_{t+1},x_t,a_t,W_x)
+ &=\Normal(x_{t+1}\mid K_x(a_t)x_t,W_x^{-1}).
+ \label{eq:lowernode}
+\end{align}
+Equation~\eqref{eq:uppernode} is exactly the original node after the
+substitution
+\((y,x,a,W,K)=(a_t,a_{t-1},b,W_a,K_a)\); Eq.~\eqref{eq:lowernode}
+uses \((y,x,a,W,K)=(x_{t+1},x_t,a_t,W_x,K_x)\).  The output dimension of the upper
+node equals the parameter dimension of the lower node, but all other
+dimensions may differ.  Rectangular \(K_a\) and \(K_x\) remain valid because
+none of the rules in Sections~\ref{sec:meanfield}--\ref{sec:parametermessage}
+inverts either map.
+
+Let \((\eta_{g\to a_t},R_{g\to a_t})\) be the upper node's forward
+Gaussian message from Eq.~\eqref{eq:structuredforward}, and let
+\((\eta_{f\to a_t},R_{f\to a_t})\) be the lower node's parameter message
+from Eqs.~\eqref{eq:Ra}--\eqref{eq:etaa}.  With any other Gaussian incoming
+information \((\eta_0,R_0)\), the shared port has
+\begin{equation}
+ q(a_t)=\Normal(a_t\mid m_t,V_t),\qquad
+ V_t^{-1}=R_0+R_{g\to a_t}+R_{f\to a_t},\quad
+ V_t^{-1}m_t=\eta_0+\eta_{g\to a_t}+\eta_{f\to a_t}.
+ \label{eq:composedport}
+\end{equation}
+The moments \((m_t,V_t)\) enter the lower contractions \(U_x\) and \(Q_x\).
+In the reverse direction, the lower endpoint cross moment enters
+\(\eta_{f\to a_t}\), changing Eq.~\eqref{eq:composedport}; the resulting
+message changes the upper endpoint marginal and hence the message to \(b\).
+Thus evidence propagates in both directions without a composition-specific
+factor rule.
+
+A structured schedule may retain a factor-local cluster
+\(q_g(a_t,a_{t-1})\) for the upper node and
+\(q_f(x_{t+1},x_t)\) for the lower node, exchanging their Gaussian cavity
+messages through Eq.~\eqref{eq:composedport}.  Endpoint mean field is the
+ablation that replaces the cross moments inside either or both clusters by
+products of means.  The normalized factor-energy contribution of the composed
+model is simply
+\begin{equation}
+ \mathcal U_{\mathrm{transitions}}=\mathcal U_g+\mathcal U_f,
+ \label{eq:composedenergy}
+\end{equation}
+where each term is Eq.~\eqref{eq:averageenergy} with its own dimensions,
+moments, and precision.  Priors, observation factors, entropy terms, and any
+region-counting correction belong to the host inference objective.  Deeper
+hierarchies repeat the same substitution; their global schedule determines
+convergence.
+
+\section{Linear-response covariance and missing information}
+\label{sec:linearresponse}
+
+The covariance \(R_{a,\mathrm{post}}^{-1}\) is conditional on the current
+endpoint moments.  When endpoints are latent, it behaves like a
+complete-data covariance: it does not include the change in the inferred
+endpoints caused by perturbing \(a\).  This section derives a sensitivity
+correction for that missing information.  It is an instance of linear-response
+variational Bayes and is closely related to supplemented
+expectation--maximization (EM)
+\cite{meng1991sem,giordano2018lrvb}.
+
+Let \(M(m)\) denote one full point-parameter coordinate sweep.  Starting
+from parameter value \(m\), the sweep recomputes the structured endpoint
+beliefs, accumulates Eqs.~\eqref{eq:Ra}--\eqref{eq:etaa} with \(V_a=0\), and
+returns the updated parameter mean.  Let
+\begin{equation}
+  V_c(m)=R_{a,\mathrm{post}}(m)^{-1}
+  \label{eq:completecovariance}
+\end{equation}
+be the covariance supplied by that final Gaussian parameter update.  At a
+converged point \(m^\star\),
+\begin{equation}
+  m^\star=M(m^\star).
+  \label{eq:fixedpoint}
+\end{equation}
+
+Perturb the log joint density by a small linear term \(h^{\T}a\).  This adds
+\(h\) to the natural vector of the Gaussian parameter update.  To first order,
+the perturbed sweep is therefore
+\begin{equation}
+  M_h(m)=M(m)+V_c(m)h+o(\lVert h\rVert).
+  \label{eq:perturbedsweep}
+\end{equation}
+Write \(m_h^\star=M_h(m_h^\star)\) for its fixed point and define
+\begin{equation}
+  J=\left.\frac{\partial M(m)}{\partial m^{\T}}\right|_{m=m^\star},
+  \qquad
+  S=\left.\frac{\partial m_h^\star}{\partial h^{\T}}\right|_{h=0}.
+  \label{eq:responses}
+\end{equation}
+Differentiating the perturbed fixed-point equation gives
+\begin{align}
+  S&=JS+V_c(m^\star),\\
+  (I-J)S&=V_c(m^\star),\\
+  S&=\boxed{(I-J)^{-1}V_c(m^\star)}.
+  \label{eq:lrcovariance}
+\end{align}
+For an exact posterior, differentiation with respect to the natural
+perturbation gives
+\(
+  \partial\E_h[a]/\partial h^{\T}|_{h=0}=\Cov(a)
+\).
+Equation~\eqref{eq:lrcovariance} uses the same identity with the approximate
+fixed-point mean and is consequently the linear-response (LR) covariance
+\begin{equation}
+  V_{\mathrm{LR}}\triangleq(I-J)^{-1}V_c.
+  \label{eq:vlr}
+\end{equation}
+When the joint log density over latent states \(z\) and parameters \(a\) is
+quadratic with block precision
+\(\bigl[\begin{smallmatrix}R_{zz}&-R_{za}\\-R_{az}&R_{aa}\end{smallmatrix}\bigr]\succ 0\),
+fixing \(a\) sets \(m_z(a)=R_{zz}^{-1}(h_z+R_{za}a)\) and fixing \(z\) sets
+\(M(m_a)=R_{aa}^{-1}(h_a+R_{az}m_z(m_a))\).  Hence \(V_c=R_{aa}^{-1}\),
+\(J=V_c R_{az}R_{zz}^{-1}R_{za}\), and \(I-J=V_c(R_{aa}-R_{az}R_{zz}^{-1}R_{za})\),
+so Eq.~\eqref{eq:vlr} recovers the exact Schur-complement marginal posterior covariance
+\[
+  V_{\mathrm{LR}} = \left(R_{aa} - R_{az}R_{zz}^{-1}R_{za}\right)^{-1}.
+\]
+
+For a scalar parameter this reduces to
+\begin{equation}
+  V_{\mathrm{LR}}=\frac{V_c}{1-M'(m^\star)}.
+  \label{eq:scalarlr}
+\end{equation}
+Thus a slowly contracting endpoint/parameter iteration, with
+\(M'(m^\star)\) close to one, signals a large fraction of missing information
+and strongly inflates the conditional covariance.
+
+The correction requires a locally stable fixed point,
+\(\rho(J)<1\).  In exact arithmetic, a response covariance obtained by
+differentiating a scalar variational objective is symmetric.  Implementations
+should symmetrize only the small numerical skew and must check positive
+semidefiniteness rather than silently clipping a substantively indefinite
+matrix.  The Jacobian may be obtained by automatic differentiation,
+Jacobian--vector products inside a linear solver, or \(2d_a\) finite-difference
+sweeps.  The last option is transparent and used in the verification
+experiments, but it is not the scalable implementation for large \(d_a\).
+
+The foundational experiments keep the full-Gaussian structured estimator separate from
+this point-map covariance diagnostic.  Raw \(V_c\) and corrected
+\(V_{\mathrm{LR}}\) are evaluated at the identical converged point mean.  All
+archived scalar and multivariate vector fits ($d\in\{2,4,6\}$, 180 vector fits
+across three input precisions) pass explicit stationarity, symmetry, and
+positive-definiteness checks, with maximum spectral radius $\max\rho(J)=0.9602$.
+
+For nonlinear \(K\), \(M\) includes the relinearization operation.  Its
+Jacobian must therefore differentiate the entire sweep---endpoint inference,
+the Jacobians \(F_i\), the affine intercepts \(c_i\), and the parameter
+update---rather than only the final Gaussian solve.  The correction changes
+reported covariance and uncertainty-aware decisions; it does not change the
+converged local mean.
+
+\subsection{Numerical sensitivity near weak contraction}
+
+Let \(A=I-J\), hold \(V_c\) fixed, and perturb the Jacobian by \(\Delta J\).
+The perturbed response is \(V'=(A-\Delta J)^{-1}V_c\), so
+\begin{equation}
+ V'-V_{\rm LR}=(A-\Delta J)^{-1}\Delta J V_{\rm LR}.
+\end{equation}
+If \(\|A^{-1}\Delta J\|<1\), the relative change in any compatible norm is bounded by
+\begin{equation}
+ \frac{\|V'-V_{\rm LR}\|}{\|V_{\rm LR}\|}
+ \leq\frac{\|A^{-1}\Delta J\|}{1-\|A^{-1}\Delta J\|}.
+\end{equation}
+Thus \(\rho(J)<1\) is a stability condition, not an accuracy certificate.
+As a post-hoc numerical diagnostic we audited the archived vector fit
+with largest spectral radius ($d=4$, seed $9$, input precision $\tau_x=1$,
+$\rho(J)=0.9602$).
+Changing the relative central-difference step across four orders of magnitude
+from \(10^{-3}\) to \(10^{-7}\)
+changes its response covariance by at most \(1.31\times10^{-7}\) in relative
+Frobenius norm compared with the \(10^{-5}\) calculation (with relative skew
+at most \(2.08\times10^{-7}\)). The inverse response operator \((I-J)^{-1}\) has
+spectral norm \(25.11\) and condition number \(2.70\). The tiny measured step
+sensitivity confirms numerical accuracy at fixed data while explaining why explicit
+contraction and symmetry checks are enforced near unit spectral radius.
+The script \texttt{experiments/foundations.py} reproduces all rows in
+\texttt{results/foundations/lr\_sensitivity.csv}.
+
+\section{Precision message and normalized factor average energy}
+\label{sec:precisionenergy}
+
+Let \(r=y-K(a)x\).  Because \(q(a)\) is independent of the endpoint cluster,
+the expected residual outer product is
+\begin{align}
+ D&=\E[rr^{\T}]\\
+ &=S_{yy}-S_{yx}\bar A^{\T}-\bar A S_{xy}
+   +\E[K(a)S_{xx}K(a)^{\T}]\\
+ &=\boxed{
+ S_{yy}-S_{yx}\bar A^{\T}-\bar A S_{xy}
+ +\bar A S_{xx}\bar A^{\T}+Q(S_{xx})}.
+ \label{eq:D}
+\end{align}
+The last equality is Eq.~\eqref{eq:outputidentity}.  Numerical code should
+symmetrize \(D\) after evaluation to remove round-off skew, not to conceal a
+substantive negative eigenvalue.
+
+As a function of \(W\), the expected factor is
+\begin{equation}
+ \exp(\E_{y,x,a}[\log f])
+ \propto |W|^{1/2}\exp[-\tr(DW)/2].
+\end{equation}
+The canonical message is therefore
+\begin{equation}
+ \boxed{\nu_W(W)\propto |W|^{1/2}\exp[-\tr(DW)/2].}
+ \label{eq:Wmessage}
+\end{equation}
+When \(D\succ0\), matching Eq.~\eqref{eq:Wmessage} with
+Eq.~\eqref{eq:wishartconvention} gives
+\(\nu_W(W)=\Wishart(W\mid d_y+2,D^{-1})\).
+The invariant implementation statement is that one transition contributes
+\(+1/2\) to the log-determinant exponent and \(D\) to the inverse scale.  If
+\(D\) is singular, Eq.~\eqref{eq:Wmessage} remains an unnormalized
+Wishart-family message; its product with a proper prior can still be proper.
+No implementation needs to invert \(D\).
+
+For a prior \(W\sim\Wishart(\nu_0,V_0)\) shared by \(n\) transitions,
+\begin{equation}
+ q(W)=\Wishart(W\mid\nu_n,V_n),\qquad
+ \nu_n=\nu_0+n,\qquad
+ V_n^{-1}=V_0^{-1}+\sum_{t=1}^{n}D_t.
+ \label{eq:wishartposterior}
+\end{equation}
+
+The normalized factor contribution to the variational average energy is
+obtained without dropping constants:
+\begin{align}
+ \mathcal U_f
+ &=-\E[\log f]\\
+ &=\boxed{
+ \frac{d_y}{2}\log(2\pi)
+ -\frac12\E[\log|W|]
+ +\frac12\tr(\bar W D)}.
+ \label{eq:averageenergy}
+\end{align}
+This is only the normalized transition factor's average-energy term.  A full
+variational or Bethe free energy additionally contains entropy and any
+factor-counting terms required by the host approximation.
+If \(q(W)=\Wishart(\nu,V)\), then
+\begin{equation}
+ \E[\log|W|]
+ =\sum_{k=1}^{d_y}\psi\!\left(\frac{\nu+1-k}{2}\right)
+  +d_y\log2+\log|V|.
+ \label{eq:elogdet}
+\end{equation}
+The same \(D\) must appear in Eqs.~\eqref{eq:Wmessage} and
+\eqref{eq:averageenergy}.  This is a direct regression test for an
+implementation.
+
+\section{Exact reshape specialization}
+\label{sec:reshape}
+
+Let \(A\in\R^{d_y\times d_x}\), use column-major vectorization
+\begin{equation}
+ a=\vecop(A),\qquad a_{i+(k-1)d_y}=A_{ik},
+ \label{eq:vecconvention}
+\end{equation}
+and set \(K(a)=\matop_{d_y\times d_x}(a)=A\).  This map is homogeneous linear,
+so \(C=0\), \(\bar A=\matop(m_a)\), and all \(F_i\) are constant.  If
+\(\iota(i,k)=i+(k-1)d_y\), their elements are
+\begin{equation}
+ [F_i]_{k,\iota(r,\ell)}
+ =\begin{cases}1,&r=i\ \text{and}\ \ell=k,\\0,&\text{otherwise}.
+ \end{cases}
+ \label{eq:selectionjacobian}
+\end{equation}
+
+Consider coordinate \((\iota(i,k),\iota(j,\ell))\) of
+Eq.~\eqref{eq:Ra}.  Only the term with output indices \(i,j\) survives, so
+\begin{equation}
+ [R_a]_{\iota(i,k),\iota(j,\ell)}
+ =\bar W_{ij}S_{xx,k\ell}.
+ \label{eq:Racoordinate}
+\end{equation}
+This is exactly the corresponding coordinate of a Kronecker product:
+\begin{equation}
+ \boxed{R_a=S_{xx}\kron\bar W.}
+ \label{eq:reshapeRa}
+\end{equation}
+Likewise, coordinate \(\iota(i,k)\) of Eq.~\eqref{eq:etaa} is
+\begin{align}
+ [\eta_a]_{\iota(i,k)}
+ &=\sum_j\bar W_{ij}\E[x_k y_j]\\
+ &=[\bar W S_{yx}]_{ik},
+\end{align}
+and therefore
+\begin{equation}
+ \boxed{\eta_a=\vecop(\bar W S_{yx}).}
+ \label{eq:reshapeeta}
+\end{equation}
+Equations~\eqref{eq:reshapeRa}--\eqref{eq:reshapeeta} remain valid for a full
+Gaussian covariance \(V_a\).  The posterior need not be matrix normal or have
+Kronecker covariance.
+
+For implementation, it is useful to expose the full-covariance contractions.
+Using Eq.~\eqref{eq:vecconvention},
+\begin{align}
+ U_{k\ell}
+ &=\sum_{i,j}\bar W_{ij}
+   \Cov(A_{ik},A_{j\ell}),
+ \label{eq:reshapeU}\\
+ Q(S)_{ij}
+ &=\sum_{k,\ell}S_{k\ell}
+   \Cov(A_{ik},A_{j\ell}).
+ \label{eq:reshapeQ}
+\end{align}
+A row-major vectorization produces the permutation-equivalent precision
+\(\bar W\kron S_{xx}\).  Mixing the row-major formula with the column-major
+ordering in Eq.~\eqref{eq:vecconvention} is an error, not an alternative model.
+
+\section{VAR(\texorpdfstring{\(p\)}{p}) as a consequence of reshape}
+\label{sec:var}
+
+\subsection{Direct stochastic model}
+
+Let \(z_t\in\R^d\) and define the lag vector and coefficient matrix
+\begin{align}
+ x_t&=
+ \begin{bmatrix}
+ z_{t-1}^{\T}&z_{t-2}^{\T}&\cdots&z_{t-p}^{\T}
+ \end{bmatrix}^{\T}\in\R^{dp},
+ \label{eq:lagvector}\\
+ A&=\begin{bmatrix}A_1&A_2&\cdots&A_p\end{bmatrix}
+ \in\R^{d\times dp}.
+ \label{eq:varmatrix}
+\end{align}
+The VAR transition is
+\begin{equation}
+ z_t=Ax_t+\varepsilon_t,\qquad
+ \varepsilon_t\sim\Normal(0,\Lambda^{-1}),
+ \label{eq:varprocess}
+\end{equation}
+Here \(\Lambda\) is only the precision of the newly generated
+\(d\)-dimensional innovation.  It is not a precision for the full companion
+state; the latter has deterministic coordinates and hence no nonsingular
+\(dp\times dp\) precision. Equivalently,
+\begin{equation}
+ z_t\mid x_t,a,\Lambda
+ \sim\Normal(\matop_{d\times dp}(a)x_t,\Lambda^{-1}),
+ \qquad a=\vecop(A).
+ \label{eq:varfactor}
+\end{equation}
+This is not a new stochastic factor.  It is Eq.~\eqref{eq:factor} under the
+following exact substitutions:
+\[
+\begin{array}{ccc}
+\toprule
+\text{general symbol}&\text{VAR symbol}&\text{dimension}\\
+\midrule
+y&z_t&d\\
+x&x_t&dp\\
+W&\Lambda&d\times d\\
+K(a)&\matop_{d\times dp}(a)&d\times dp\\
+d_y&d&\\
+d_x&dp&\\
+\bottomrule
+\end{array}
+\]
+In particular, \(C=0\) and the reshape Jacobians are constant.  Every formula
+below is obtained by applying this table to a previously derived formula.
+
+Define
+\begin{align}
+ S_{xx,t}&=\E[x_tx_t^{\T}],
+ &S_{zz,t}&=\E[z_tz_t^{\T}],
+ &S_{xz,t}&=\E[x_tz_t^{\T}],
+ &S_{zx,t}&=S_{xz,t}^{\T}.
+ \label{eq:varmoments}
+\end{align}
+Under endpoint mean field,
+\(S_{xz,t}=m_{x,t}m_{z,t}^{\T}\).  Under a structured endpoint marginal,
+\begin{equation}
+ S_{xz,t}=V_{xz,t}+m_{x,t}m_{z,t}^{\T}.
+ \label{eq:varcrossmoment}
+\end{equation}
+This retained cross-covariance is the only change in the sufficient statistics
+for learning \(A\).
+
+\subsection{VAR uncertainty contractions}
+
+Let \(\bar A=\matop(m_a)\), \(\bar\Lambda=\E[\Lambda]\), and keep a full
+\(V_a=\Cov(\vecop(A))\).  Equations~\eqref{eq:reshapeU} and
+\eqref{eq:reshapeQ} become
+\begin{align}
+ [U_A]_{k\ell}
+ &=\sum_{i,j=1}^{d}\bar\Lambda_{ij}
+   \Cov(A_{ik},A_{j\ell}),
+ &&k,\ell=1,\ldots,dp,
+ \label{eq:varU}\\
+ [Q_A(S)]_{ij}
+ &=\sum_{k,\ell=1}^{dp}S_{k\ell}
+   \Cov(A_{ik},A_{j\ell}),
+ &&i,j=1,\ldots,d.
+ \label{eq:varQ}
+\end{align}
+Thus
+\begin{align}
+ \E[A^{\T}\bar\Lambda A]
+ &=\bar A^{\T}\bar\Lambda\bar A+U_A,
+ \label{eq:varinputidentity}\\
+ \E[A S A^{\T}]
+ &=\bar A S\bar A^{\T}+Q_A(S).
+ \label{eq:varoutputidentity}
+\end{align}
+These are exact for VAR because reshape is affine.
+
+\subsection{Mean-field state messages}
+
+Substituting the VAR symbols in Eqs.~\eqref{eq:mfy} and \eqref{eq:mfx}
+gives
+\begin{align}
+ &\boxed{
+ \nu_{z_t}(z_t)
+ =\Normal(z_t\mid\bar A m_{x,t},\bar\Lambda^{-1}),}
+ \label{eq:varmfz}\\
+ &\boxed{
+ \nu_{x_t}(x_t)
+ =\NatNormal\!\left(
+ x_t\mid\bar A^{\T}\bar\Lambda m_{z,t},
+ \bar A^{\T}\bar\Lambda\bar A+U_A
+ \right).}
+ \label{eq:varmfx}
+\end{align}
+As before, Eq.~\eqref{eq:varmfz} is a VMP message, not the distribution of a
+future state after integrating uncertain \(x_t\) and \(A\).
+
+\subsection{Structured VAR marginal and messages}
+
+Let incoming messages be
+\begin{equation}
+ \mu_{z_t}=\NatNormal(z_t\mid\eta_{z,t},R_{z,t}),\qquad
+ \mu_{x_t}=\NatNormal(x_t\mid\eta_{x,t},R_{x,t}).
+\end{equation}
+The VAR substitute factor is
+\begin{equation}
+ \widetilde f_t(z_t,x_t)
+ \propto\NatNormal(x_t\mid0,U_A)
+ \Normal(z_t\mid\bar A x_t,\bar\Lambda^{-1}),
+ \label{eq:varsubstitute}
+\end{equation}
+and its structured marginal is
+\begin{align}
+ q(z_t,x_t)&=\NatNormal\!\left(
+ \begin{bmatrix}z_t\\x_t\end{bmatrix}
+ \middle|
+ \begin{bmatrix}\eta_{z,t}\\\eta_{x,t}\end{bmatrix},R_{q,t}
+ \right),\\
+ R_{q,t}&=
+ \begin{bmatrix}
+ R_{z,t}+\bar\Lambda&-\bar\Lambda\bar A\\
+ -\bar A^{\T}\bar\Lambda&
+ R_{x,t}+U_A+\bar A^{\T}\bar\Lambda\bar A
+ \end{bmatrix}.
+ \label{eq:varjoint}
+\end{align}
+This inverse provides \(V_{xz,t}\) for Eq.~\eqref{eq:varcrossmoment}.
+
+For the forward message, put \(P_t=R_{x,t}+U_A\).  Equation
+\eqref{eq:structuredforward} yields
+\begin{equation}
+ \boxed{
+ \nu_{z_t}(z_t)=\Normal\!\left(
+ z_t\mid\bar A P_t^{-1}\eta_{x,t},
+ \bar\Lambda^{-1}+\bar A P_t^{-1}\bar A^{\T}
+ \right).}
+ \label{eq:varstructuredforward}
+\end{equation}
+For the backward message, define
+\begin{equation}
+ T_{z,t}=\bar\Lambda
+ -\bar\Lambda(R_{z,t}+\bar\Lambda)^{-1}\bar\Lambda.
+ \label{eq:Tzt}
+\end{equation}
+Equation~\eqref{eq:structuredbackward} gives
+\begin{equation}
+ \boxed{
+ \nu_{x_t}(x_t)=\NatNormal\!\left(
+ x_t\mid\bar A^{\T}T_{z,t}m_{z,t},
+ U_A+\bar A^{\T}T_{z,t}\bar A
+ \right).}
+ \label{eq:varstructuredbackward}
+\end{equation}
+Again, no inverse or pseudoinverse of \(A\) appears.
+
+\subsection{VAR coefficient update}
+
+Apply the reshape identities \eqref{eq:reshapeRa}--\eqref{eq:reshapeeta} at
+transition \(t\):
+\begin{align}
+ \boxed{R_{a,t}=S_{xx,t}\kron\bar\Lambda,}
+ \label{eq:varRa}\\
+ \boxed{\eta_{a,t}=\vecop(\bar\Lambda S_{zx,t}).}
+ \label{eq:vareta}
+\end{align}
+With the Gaussian prior
+\(\NatNormal(a\mid\eta_0,R_0)\), all \(n\) transitions give
+\begin{align}
+ R_{a,n}&=R_0+\sum_{t=1}^{n}S_{xx,t}\kron\bar\Lambda,
+ \label{eq:varRapost}\\
+ \eta_{a,n}&=\eta_0+
+ \sum_{t=1}^{n}\vecop(\bar\Lambda S_{zx,t}),
+ \label{eq:varetapost}\\
+ q(a)&=\Normal(a\mid R_{a,n}^{-1}\eta_{a,n},R_{a,n}^{-1}).
+ \label{eq:varaposterior}
+\end{align}
+If precision varies with time, replace \(\bar\Lambda\) in each summand by
+\(\bar\Lambda_t\).  The update is otherwise unchanged.
+
+The mean-field coefficient update is obtained by inserting
+\(S_{zx,t}=m_{z,t}m_{x,t}^{\T}\).  The structured update inserts the full
+cross moment from Eq.~\eqref{eq:varcrossmoment}.  Dropping \(V_{zx,t}\) while
+using uncertain latent lags changes the estimator and generally produces the
+usual errors-in-variables attenuation.
+
+\subsection{VAR innovation-precision update and energy}
+
+Substitute VAR moments in Eq.~\eqref{eq:D}:
+\begin{equation}
+ \boxed{
+ D_t=S_{zz,t}-S_{zx,t}\bar A^{\T}-\bar A S_{xz,t}
+ +\bar A S_{xx,t}\bar A^{\T}+Q_A(S_{xx,t}).}
+ \label{eq:varD}
+\end{equation}
+One transition sends a message only to the stochastic innovation precision:
+\begin{equation}
+ \nu_{\Lambda,t}(\Lambda)
+ \propto |\Lambda|^{1/2}\exp[-\tr(D_t\Lambda)/2].
+ \label{eq:varLambdamessage}
+\end{equation}
+When \(D_t\succ0\), this is equivalently
+\(\Wishart(\Lambda\mid d+2,D_t^{-1})\); the canonical form does not require
+that inverse.
+For a prior \(\Lambda\sim\Wishart(\nu_0,V_0)\), the posterior update is
+\begin{equation}
+ \boxed{
+ q(\Lambda)=\Wishart(\Lambda\mid\nu_0+n,V_n),\qquad
+ V_n^{-1}=V_0^{-1}+\sum_{t=1}^{n}D_t.}
+ \label{eq:varLambdaposterior}
+\end{equation}
+The corresponding transition contribution to the average energy is
+\begin{equation}
+ \boxed{
+ \mathcal U_t=
+ \frac d2\log(2\pi)-\frac12\E[\log|\Lambda|]
+ +\frac12\tr(\bar\Lambda D_t).}
+ \label{eq:varenergy}
+\end{equation}
+For a sequence, sum Eq.~\eqref{eq:varenergy} over \(t\).  The dimension is the
+dimension \(d\) of the stochastic innovation, not the companion dimension
+\(dp\).  For \(p>1\), this Wishart distribution therefore does not describe the
+singular block-diagonal covariance of a companion-state innovation.
+
+\subsection{Worked ordering example: \(d=2,p=2\)}
+
+With lag-major stacking,
+\begin{align}
+ x_t&=
+ \begin{bmatrix}
+ z_{1,t-1}&z_{2,t-1}&z_{1,t-2}&z_{2,t-2}
+ \end{bmatrix}^{\T},\\
+ A&=
+ \begin{bmatrix}
+ a_{11}^{(1)}&a_{12}^{(1)}&a_{11}^{(2)}&a_{12}^{(2)}\\
+ a_{21}^{(1)}&a_{22}^{(1)}&a_{21}^{(2)}&a_{22}^{(2)}
+ \end{bmatrix}.
+\end{align}
+Column-major vectorization means
+\begin{equation}
+ a=\begin{bmatrix}
+ a_{11}^{(1)}&a_{21}^{(1)}&
+ a_{12}^{(1)}&a_{22}^{(1)}&
+ a_{11}^{(2)}&a_{21}^{(2)}&
+ a_{12}^{(2)}&a_{22}^{(2)}
+ \end{bmatrix}^{\T}.
+ \label{eq:workedordering}
+\end{equation}
+For example, the precision coordinate coupling \(a_{11}^{(1)}\) and
+\(a_{22}^{(2)}\) is
+\begin{equation}
+ [R_{a,t}]_{1,8}
+ =\bar\Lambda_{12}[S_{xx,t}]_{1,4},
+\end{equation}
+exactly as prescribed by \(S_{xx,t}\kron\bar\Lambda\).  This small example is
+a practical fixture for catching a vectorization permutation.
+
+\section{Companion states without padded noise}
+\label{sec:companion}
+
+Some inference engines prefer a first-order state.  Define
+\begin{equation}
+ s_t=
+ \begin{bmatrix}
+ z_t^{\T}&z_{t-1}^{\T}&\cdots&z_{t-p+1}^{\T}
+ \end{bmatrix}^{\T}\in\R^{dp}.
+ \label{eq:companionstate}
+\end{equation}
+Then \(x_t=s_{t-1}\).  The upper block is stochastic:
+\begin{equation}
+ z_t\mid s_{t-1},a,\Lambda
+ \sim\Normal(\matop(a)s_{t-1},\Lambda^{-1}).
+ \label{eq:companiontop}
+\end{equation}
+The remaining blocks are exact copies.  If
+\begin{equation}
+ G=\begin{bmatrix}I_{d(p-1)}&0_{d(p-1)\times d}\end{bmatrix},
+\end{equation}
+their factor is the deterministic constraint
+\begin{equation}
+ \delta\!\left(s_{t,\mathrm{lower}}-Gs_{t-1}\right).
+ \label{eq:deterministicshift}
+\end{equation}
+Equations~\eqref{eq:companiontop} and \eqref{eq:deterministicshift} together
+are equivalent to the usual companion recursion
+\begin{equation}
+ s_t=
+ \begin{bmatrix}
+ A_1&A_2&\cdots&A_p\\
+ I_d&0&\cdots&0\\
+ 0&I_d&\ddots&\vdots\\
+ \vdots&\ddots&\ddots&0
+ \end{bmatrix}s_{t-1}
+ +\begin{bmatrix}\varepsilon_t\\0\\\vdots\\0\end{bmatrix}.
+ \label{eq:companionrecursion}
+\end{equation}
+Writing the final vector in Eq.~\eqref{eq:companionrecursion} as \(\eta_t\),
+its covariance is explicitly
+\begin{equation}
+ \boxed{
+ Q_{\mathrm{comp}}
+ =\Cov(\eta_t)
+ =\operatorname{blkdiag}\!\left(
+   \Lambda^{-1},0_{d(p-1)\times d(p-1)}
+ \right).}
+ \label{eq:companioncovariance}
+\end{equation}
+Its rank is \(d\).  For \(p=1\), the lower block has dimension zero and
+\(Q_{\mathrm{comp}}=\Lambda^{-1}\) is full rank.  For \(p>1\), the matrix is
+singular: it is not a full-rank \(dp\)-dimensional Gaussian covariance and has
+no ordinary precision matrix.  Consequently, no ordinary \(dp\)-dimensional
+Wishart update exists; the only Wishart variable is the top-block innovation
+precision \(\Lambda\).
+
+Replacing the zero lower-block covariance by \(\epsilon I\) changes the model.
+It introduces ill-conditioned precisions of order \(1/\epsilon\), adds
+\(\epsilon\)-dependent normalization constants to the average energy, and
+makes the result depend on a numerical regularizer.  The direct rectangular
+factor \eqref{eq:companiontop} has innovation dimension \(d\), while
+Eq.~\eqref{eq:deterministicshift} handles the copies exactly.  This separation
+is both the limiting probabilistic construction and the numerically stable
+one.
+
+If an implementation operates directly on the lag variables rather than a
+companion state, a deterministic stacking/equality factor constructs
+\(x_t=[z_{t-1}^{\T},\ldots,z_{t-p}^{\T}]^{\T}\) and distributes the Gaussian
+message in Eq.~\eqref{eq:varstructuredbackward} back to those variables.  No
+additional stochastic derivation is required.
+
+\section{Intercepts, controls, and structured coefficients}
+\label{sec:extensions}
+
+An intercept \(b\in\R^d\) is included by a deterministic feature factor:
+\begin{equation}
+ r_t=\begin{bmatrix}s_t\\1\end{bmatrix},\quad x=r_t,\qquad
+ \widetilde A=\begin{bmatrix}A&b\end{bmatrix}.
+\end{equation}
+Known exogenous inputs or controls remain separate variables and enter the
+same feature factor:
+\begin{equation}
+ r_t=\begin{bmatrix}s_t\\u_t\\1\end{bmatrix},\quad x=r_t,\qquad
+ \widetilde A=\begin{bmatrix}A&B&b\end{bmatrix}.
+\end{equation}
+The reshape derivation applies with \(dp\) replaced by the augmented input
+dimension.  If \(u_t\) is uncertain and inferred, a joint Gaussian over the
+distinct variables \((s_t,u_t)\) supplies its covariance and cross-covariances;
+the deterministic feature factor pushes those moments to the node input.
+
+Known zeros, shared coefficients, or lower-dimensional physical
+parameterizations should be represented by an affine map \(K(a)\) and the
+general formulas in Sections~\ref{sec:contractions}--\ref{sec:precisionenergy}.
+A nonlinear stability parameterization is also possible, but it ceases to be
+the exact reshape specialization: its rules are the local affine rules of
+Section~\ref{sec:affine}, including the intercept \(C\), and require iterative
+relinearization.
+
+\section{Nonlinear maps and a valid update schedule}
+\label{sec:nonlinear}
+
+For a nonlinear \(K\), one local update is:
+\begin{enumerate}
+ \item set \(\hat a=m_a\), compute \(K(\hat a)\), every row Jacobian \(F_i\),
+ and \(c_i=K(\hat a)_{i:}^{\T}-F_i\hat a\);
+ \item compute \(U\) and, where needed, the operator \(Q\);
+ \item update the endpoint marginal and extract
+ \(S_{xx},S_{xy},S_{yy}\);
+ \item form the Gaussian parameter message from
+ Eqs.~\eqref{eq:Ra}--\eqref{eq:etaa} and the Wishart statistic from
+ Eq.~\eqref{eq:D};
+ \item combine messages with priors, damp or line-search the parameter update
+ if necessary, and relinearize at the new \(m_a\).
+\end{enumerate}
+The algebra inside one surrogate is exact, but an undamped update need not
+decrease the variational free energy of the original nonlinear factor.  A
+trust region, damping, or an explicit surrogate acceptance test is therefore
+part of a robust nonlinear implementation.
+
+\section{Finite-horizon message-passing control as inference}
+\label{sec:controlinference}
+
+This is the standard control-as-inference construction
+\citep{levine2018control,watson2020input}, specialized to the same locally
+Gaussian transition fragment used above.  We write \(s_t\) for the state and
+\(u_t\) for its distinct action variable.  Equation~\eqref{eq:featurefactor}
+maps their separate graph edges to the transition regressor.  For horizon
+\(H\), condition on the current estimate \(\hat s_0\) and write
+\begin{equation}
+ \delta(s_0-\hat s_0)\prod_{t=0}^{H-1}
+ p(s_{t+1}\mid s_t,u_t)\,\psi_t(s_t)\,\rho_t(u_t)\;\psi_H(s_H).
+ \label{eq:controlfactorization}
+\end{equation}
+Within one local surrogate,
+\begin{equation}
+ p(s_{t+1}\mid s_t,u_t)
+ =\Normal(s_{t+1}\mid A_ts_t+B_tu_t+c_t,\Sigma_t),
+ \label{eq:localcontroltransition}
+\end{equation}
+and the state-optimality and action-effort factors are
+\begin{align}
+ \psi_t(s_t)&\propto
+ \exp\!\left[-\tfrac12(s_t-g_t)^{\T}Q_t(s_t-g_t)\right],\\
+ \rho_t(u_t)&\propto
+ \exp\!\left[-\tfrac12(u_t-\bar u_t)^{\T}R_t(u_t-\bar u_t)\right].
+ \label{eq:controloptimality}
+\end{align}
+Goals and effort penalties therefore remain separate replaceable factors.
+
+\subsection{Message from future states to the local state--action pair}
+
+Suppose the product of all factors after time \(t\) sends canonical parameters
+\((h_{t+1},P_{t+1})\).  Define
+\begin{equation}
+ V_{t+1}=P_{t+1}^{-1},\quad m_{t+1}=V_{t+1}h_{t+1},\quad
+ F_t=\begin{bmatrix}A_t&B_t\end{bmatrix},\quad
+ \Omega_t=(\Sigma_t+V_{t+1})^{-1}.
+\end{equation}
+For \(z_t=[s_t^{\T},u_t^{\T}]^{\T}\), Gaussian convolution gives
+\begin{align}
+ \nu_t^{\rm dyn}(s_t,u_t)
+ &\equiv\int \Normal(s_{t+1}\mid F_tz_t+c_t,\Sigma_t)
+ \Normal(s_{t+1}\mid m_{t+1},V_{t+1})\,ds_{t+1}\nonumber\\
+ &\hspace{20mm}\propto
+ \Normal(F_tz_t+c_t\mid m_{t+1},\Sigma_t+V_{t+1}).
+ \label{eq:controlconvolution}
+\end{align}
+Thus \(\nu_t^{\rm dyn}\) is the backward message from future states to the
+local pair \((s_t,u_t)\).  Its canonical parameters are
+\begin{equation}
+ J_t^{\rm dyn}=F_t^{\T}\Omega_tF_t,\qquad
+ j_t^{\rm dyn}=F_t^{\T}\Omega_t(m_{t+1}-c_t).
+ \label{eq:controldynamiccanonical}
+\end{equation}
+
+\subsection{The outgoing control message to the action}
+
+Let the current state receive a forward Gaussian message
+\begin{equation}
+ \mu_{s,t}^{\to}(s_t)=
+ \NatNormal(s_t\mid\eta_{s,t}^{\to},R_{s,t}^{\to}).
+ \label{eq:controlstatemessage}
+\end{equation}
+The current state, its goal factor, the transition, and all future factors send
+the following message to the action edge:
+\begin{equation}
+ \nu_{u,t}^{\leftarrow}(u_t)\propto
+ \int \mu_{s,t}^{\to}(s_t)\,\psi_t(s_t)\,
+       \nu_t^{\rm dyn}(s_t,u_t)\,ds_t.
+ \label{eq:controlmessageintegral}
+\end{equation}
+Partition the dynamic parameters by \(z_t=(s_t,u_t)\), and define
+\begin{align}
+ \widehat J_{ss,t}
+ &=J_{ss,t}^{\rm dyn}+R_{s,t}^{\to}+Q_t,\\
+ \widehat j_{s,t}
+ &=j_{s,t}^{\rm dyn}+\eta_{s,t}^{\to}+Q_tg_t.
+\end{align}
+Integrating \(s_t\) is a Schur complement, so the \emph{control message} is
+\begin{align}
+ \nu_{u,t}^{\leftarrow}(u_t)
+ &=\NatNormal(u_t\mid\eta_{u,t}^{\rm ctrl},R_{u,t}^{\rm ctrl}),
+ \label{eq:controlactionmessage}\\
+ R_{u,t}^{\rm ctrl}
+ &=\boxed{J_{uu,t}^{\rm dyn}
+   -J_{us,t}^{\rm dyn}\widehat J_{ss,t}^{-1}J_{su,t}^{\rm dyn}},
+ \label{eq:controlactionprecision}\\
+ \eta_{u,t}^{\rm ctrl}
+ &=\boxed{j_{u,t}^{\rm dyn}
+   -J_{us,t}^{\rm dyn}\widehat J_{ss,t}^{-1}\widehat j_{s,t}}.
+ \label{eq:controlactionnatural}
+\end{align}
+The action-effort factor is a separate incoming message.  Multiplication gives
+the normalized action belief
+\begin{align}
+ q(u_t)&\propto\nu_{u,t}^{\leftarrow}(u_t)\rho_t(u_t)
+       =\Normal(u_t\mid m_{u,t},V_{u,t}),\\
+ V_{u,t}&=(R_{u,t}^{\rm ctrl}+R_t)^{-1},&
+ m_{u,t}&=V_{u,t}(\eta_{u,t}^{\rm ctrl}+R_t\bar u_t).
+ \label{eq:controlactionbelief}
+\end{align}
+Equations~\eqref{eq:controlactionmessage}--\eqref{eq:controlactionbelief}
+separate the message produced by the dynamics and future goals from the local
+action factor and the resulting action distribution.
+
+\subsection{Backward state message and observed-state action law}
+
+For the horizon recursion, multiply both local optimality factors into the
+dynamic message:
+\begin{equation}
+ J_t=J_t^{\rm dyn}+\operatorname{blkdiag}(Q_t,R_t),\qquad
+ j_t=j_t^{\rm dyn}+\begin{bmatrix}Q_tg_t\\R_t\bar u_t\end{bmatrix}.
+ \label{eq:controljointcanonical}
+\end{equation}
+Partition \(J_t\) and \(j_t\) by \(z_t=(s_t,u_t)\).  Eliminating \(u_t\)
+sends the backward state message
+\begin{align}
+ P_t&=J_{ss,t}-J_{su,t}J_{uu,t}^{-1}J_{us,t},
+ \label{eq:controlschurprecision}\\
+ h_t&=j_{s,t}-J_{su,t}J_{uu,t}^{-1}j_{u,t}.
+ \label{eq:controlschurnatural}
+\end{align}
+Starting from \(\psi_H\), these equations give one backward pass.  When the
+current state is observed as \(\hat s_t\), no state marginalization is needed;
+the normalized action belief is
+\begin{equation}
+ \boxed{q(u_t\mid s_t=\hat s_t)=\Normal\!\left(
+ u_t\,\middle|\,J_{uu,t}^{-1}(j_{u,t}-J_{us,t}\hat s_t),
+ J_{uu,t}^{-1}\right).}
+ \label{eq:controlobservedstateaction}
+\end{equation}
+This last conditional is the controller's action law for a fixed state; it is
+not what \emph{action-conditioned transition} means.  In the
+vanishing-\(\Sigma_t\), zero-target linear-quadratic limit, the recursion is the
+finite-horizon Riccati solution.
+
+\subsection{Epistemic uncertainty in value-convolved backward control messages}
+
+When the transition parameters \(a\) carry a Gaussian variational posterior
+\(q(a)=\Normal(m_a,V_a)\) with \(V_a\succ0\), taking the expectation over
+\(q(a)\) of the convolved dynamic energy
+\(-\log\Normal(K(a)[z_t^{\T},1]^{\T}\mid m_{t+1},\Sigma_t+V_{t+1})\)
+under the local affine surrogate \(K(a)[z_t^{\T},1]^{\T}\) adds the quadratic
+input-uncertainty potential from Section~\ref{sec:contractions} directly onto
+\(z_t=[s_t^{\T},u_t^{\T}]^{\T}\):
+\begin{equation}
+ U_{zz,t}=\sum_{i,j} \Omega_{t,ij} F_{z,i} V_a F_{z,j}^{\T}\succeq0,
+ \qquad
+ h_{z,t}=-\sum_{i,j} \Omega_{t,ij} F_{z,i} V_a F_{c,j},
+\end{equation}
+where \(F_{z,i}\) and \(F_{c,i}\) partition the columns of \(F_i\) corresponding
+to \(z_t\) and the constant intercept \(1\), respectively, and
+\(\Omega_t=(\Sigma_t+V_{t+1})^{-1}\) is the convolved backward precision from
+Eq.~\eqref{eq:controlconvolution}.  Contracting against \(\Omega_t\) rather than
+\(\Sigma_t^{-1}\) aligns parameter uncertainty with the actual cost-to-go
+curvature and remains well-posed in the deterministic-plant limit
+\(\Sigma_t\to 0\) whenever \(V_{t+1}\succ 0\).
+Adding \((h_{z,t},U_{zz,t})\) into Eq.~\eqref{eq:controljointcanonical} gives
+\begin{equation}
+ J_t=J_t^{\rm dyn}+U_{zz,t}+\operatorname{blkdiag}(Q_t,R_t),
+ \qquad
+ j_t=j_t^{\rm dyn}+h_{z,t}+\begin{bmatrix}Q_tg_t\\R_t\bar u_t\end{bmatrix}.
+ \label{eq:uncawarecontroljoint}
+\end{equation}
+Eliminating \(u_t\) via Eq.~\eqref{eq:controlobservedstateaction} then regularizes
+\(J_{uu,t}\) by \(U_{uu,t}\succeq0\) and shifts feedback through \(U_{us,t}\)
+whenever action-dependent columns of \(K(a)\) are uncertain, producing automatic
+epistemic caution without any learned policy prior or heuristic probing bonus.
+For a nonlinear physical transition (such as the 3D slung-payload gantry in the
+main manuscript), \(A_t\), \(B_t\), \(c_t\), and \(F_i\) are relinearized along
+a nominal rollout across a small number of damped forward--backward iterations,
+clipping executed actuator commands strictly to the physical actuator limits.
+
+\input{derivations_refs.tex}
+
+\end{document}

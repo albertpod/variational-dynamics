@@ -1,0 +1,371 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage{hyperref}
+
+\providecommand{\citep}[1]{\cite{#1}}
+\providecommand{\citet}[1]{\cite{#1}}
+\DeclareMathSizes{9}{9}{7}{5}
+\DeclareMathSizes{10}{10}{7}{5}
+\DeclareMathSizes{12}{12}{9}{7}
+\DeclareMathSizes{14.4}{14.4}{10}{7}
+\DeclareMathSizes{17.28}{17.28}{12}{9}
+\setlength{\emergencystretch}{2em}
+
+\definecolor{linkblue}{HTML}{0066CC}
+\hypersetup{
+  colorlinks=true,
+  citecolor=linkblue,
+  linkcolor=linkblue,
+  urlcolor=linkblue
+}
+
+\newcommand{\Normal}{\mathcal{N}}
+\newcommand{\Wishart}{\mathcal{W}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\tr}{\operatorname{tr}}
+\newcommand{\vecop}{\operatorname{vec}}
+\newcommand{\matop}{\operatorname{mat}}
+\newcommand{\Cov}{\operatorname{Cov}}
+\newcommand{\kron}{\otimes}
+\newcommand{\T}{\top}
+\newcommand{\NatNormal}{\mathcal{N}_{\!\xi}}
+
+\newtheorem{lemma}{Lemma}
+\newtheorem{proposition}{Proposition}
+\newtheorem{corollary}{Corollary}
+\newenvironment{proof}{\par\noindent\textit{Proof.}\ }{\hfill\rule{0.5em}{0.5em}\par\medskip}
+
+\title{\textbf{Structured Variational Message Passing for\\Online Identification and Uncertainty-Aware Control}}
+
+\author{Albert Podusenko \qquad Thijs van de Laar}
+
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+Online adaptive control from noisy observations confronts two coupled variational errors: factorizing consecutive states induces errors-in-variables attenuation in learned dynamics, while separating states from parameters yields overconfident ``complete-data'' parameter posteriors. We formulate a self-contained message-passing calculus for the four-port continuous transition factor $f(y,x,\theta,W)=\Normal(y\mid K(\theta)x,W^{-1})$ under the structured family $q(y,x)q(\theta)q(W)$, closing Gaussian and Wishart updates across all ports without inverting $K(\theta)$ or padding companion $\mathrm{VAR}(p)$ lags with artificial noise. We prove an exact endpoint-factorization gap theorem, show that linear-response differentiation at the variational fixed point recovers the exact Schur-complement marginal parameter covariance on block-Gaussian systems ($94\text{--}98\%$ vs.\ $40\text{--}61\%$ raw empirical $95\%$ coverage), and propagate parameter covariance into value-convolved backward control messages for positive-semidefinite epistemic caution that remains finite in the deterministic-plant limit. All core algebraic propositions are machine-checked in Lean~4. On a 3D MuJoCo~4.2 underactuated slung-payload gantry with unknown parameters, unannounced mid-flight mass release, and doubled sensor noise, recursive two-level message passing achieves $100.0\%$ ($80/80$) precision landing ($0.40\,\mathrm{cm}$ mean error, zero anti-spill violations) in $15.5\,\mathrm{ms}$ per $40\,\mathrm{ms}$ physical tick---outperforming endpoint mean field ($27.5\%$), uncalibrated VMP ($91.2\%$), static-parameter VMP ($93.8\%$), and monolithic $11\mathrm{D}$ joint EKF ($85.0\%$).
+\end{abstract}
+
+\section{Introduction}
+\label{sec:introduction}
+
+Online identification of a dynamical system from noisy observations confronts a basic statistical coupling: the states acting as regressors and targets in the parameter update are themselves latent variables estimated through the current model. In a state-space transition, the expected outer product of consecutive states decomposes into the product of their posterior means plus their posterior cross-covariance. Replacing the joint two-slice state belief by independent single-slice marginals alters this sufficient statistic even when the state means are exact, producing the attenuation bias familiar from errors-in-variables regression and state-space expectation--maximization \citep{shumway1982em,ghahramani1996lds,fuller2009measurement}.
+
+Variational message passing (VMP) on Forney-style factor graphs constructs local Bayesian inference algorithms by imposing factorization constraints around modular factor nodes \citep{forney2001codes,loeliger2004introduction,winn2005vmp,dauwels2007vmp,senoz2021constraints}. Structured state-space approximations preserve temporal correlations across latent trajectories \citep{beal2003variational,barber2006unified,wang2022structured}, and scalar time-varying autoregressive rules have been studied in this setting \citep{podusenko2021tvar}.
+
+Early fragments of continuous-transition message passing were absorbed into once-fast general-purpose Bayesian factor-graph toolboxes. Yet in that ecosystem, what reduces mathematically to a handful of small dense matrix operations was buried beneath reactive message-scheduling graphs, dynamic dispatch layers, and per-edge allocation overhead---turning microsecond linear algebra into sluggish runtime machinery too slow for real-time feedback loops. Worse, those rule tables stopped at passive open-loop smoothing: they padded companion $\mathrm{VAR}(p)$ lags with ad-hoc $\epsilon I$ noise to dodge singular precisions, offered no characterization of endpoint mean-field attenuation, left parameter posteriors severely overconfident for lack of missing-information calibration, and never coupled epistemic parameter covariance to control actions. Confined to toy open-loop time-series demos, they never delivered practical benefit on a closed-loop physical system.
+
+Moving from passive open-loop smoothing to \emph{calibrated online identification and uncertainty-aware control} requires resolving four mathematical questions:
+\begin{enumerate}
+  \item \textbf{Inversion-free closure and higher-order lags.} Backward state updates and companion-form vector autoregressive ($\mathrm{VAR}(p)$) models often invert the transition matrix or pad deterministic lag wires with artificial $\epsilon I$ noise, corrupting matrix conditioning and the variational free energy.
+  \item \textbf{Exact mechanism of endpoint mean-field bias.} When does factorizing consecutive states hurt identification? Isolating the exact algebraic discrepancy between structured and mean-field endpoint updates reveals that fixed-parameter state means coincide at stationarity while second-moment parameter messages diverge.
+  \item \textbf{Missing-information parameter overconfidence.} Even under $q(y,x)q(\theta)q(W)$, factorizing latent state pairs from the parameter vector $\theta$ produces a conditional complete-data parameter precision. Under noisy sensing, raw VMP intervals severely undercover true parameters and cause premature belief lock-in during online regime shifts.
+  \item \textbf{Well-posed epistemic caution in closed-loop control.} Control-as-inference computes feedback policies by passing Gaussian optimality messages backward through linearized transitions \citep{levine2018control,watson2020input,vandelaar2021application,nuijten2026efe}. Certainty-equivalent planners ignore parameter covariance altogether, whereas weighting parameter uncertainty by raw single-step process precision $\Sigma_t^{-1}$ diverges as process noise vanishes ($\Sigma_t\to 0$), failing to capture well-posed dual adaptive caution \citep{wittenmark1995adaptive,astrom2008adaptive}.
+\end{enumerate}
+
+\paragraph{Contributions.}
+We resolve all four questions within a single conjugate Gaussian--Wishart calculus:
+\begin{enumerate}
+  \item \textbf{Inversion-free four-port transition calculus (Section~\ref{sec:method}).} Lemma~\ref{lem:contractions} and Proposition~\ref{prop:closure} establish closed-form structured updates for $f(y,x,\theta,W)=\Normal(y\mid K(\theta)x,W^{-1})$ under affine and locally linearized physical parameterizations $K(\theta)$ without inverting $K(\theta)$ or incoming precisions. Corollary~\ref{cor:var} obtains rectangular reshape updates and $\mathrm{VAR}(p)$ inference with exact rank-$d$ companion covariance and zero $\epsilon$-padding. Proposition~\ref{prop:gap} proves the exact endpoint-factorization gap.
+  \item \textbf{Linear-response missing-information recovery (Section~\ref{sec:lr}).} Proposition~\ref{prop:lr} proves that differentiating the variational fixed point \citep{meng1991sem,giordano2018lrvb} yields $V_{\mathrm{LR}}=(I-J)^{-1}V_c$, recovering the exact Schur-complement marginal posterior covariance on block-Gaussian systems and calibrating online hierarchical state and parameter beliefs.
+  \item \textbf{Recursive node composition and value-convolved epistemic control (Section~\ref{sec:composition-control}).} Because every port exchanges Gaussian or Wishart messages, an upper transition node tracking drifting parameters connects directly to the parameter port of a lower plant node. Proposition~\ref{prop:control} proves that contracting parameter covariance $V_\theta$ against the value-convolved backward precision $\Omega_t=(\Sigma_t+V_{t+1}^{\leftarrow})^{-1}$ yields positive-semidefinite epistemic action regularization that remains finite as $\Sigma_t\to 0$ and vanishes continuously as $V_\theta\to 0$.
+  \item \textbf{Machine-checked Lean~4 proofs and 3D MuJoCo~4.2 benchmark (Section~\ref{sec:experiments}).} All core algebraic results (Lemma~\ref{lem:contractions}, Propositions~\ref{prop:closure}--\ref{prop:control}, and Corollary~\ref{cor:var}) are formally verified in Lean~4 (\texttt{lean/CTransition.lean}, 27 theorems, zero \texttt{sorry}). Empirically, we verify exact-quadrature agreement and $94\text{--}98\%$ interval calibration on latent transitions, and evaluate online identification, mid-flight adaptation, $1\text{--}25$-step rollout forecasting, and closed-loop control on a 3D MuJoCo~4.2 slung-payload gantry \citep{abdelrahman2003cranes,todorov2012mujoco,deisenroth2011pilco}.
+\end{enumerate}
+
+\section{The Continuous Transition Calculus}
+\label{sec:method}
+
+In a Forney-style factor graph \citep{forney2001codes,loeliger2004introduction}, edges represent variables and square boxes represent factors (Figure~\ref{fig:architecture}a). Consider the normalized four-port continuous transition factor
+\begin{equation}
+  f(y,x,\theta,W) = \Normal\!\left(y \mid K(\theta)x,\, W^{-1}\right),
+  \label{eq:factor}
+\end{equation}
+with output $y\in\R^{d_y}$, input $x\in\R^{d_x}$, parameter vector $\theta\in\R^{d_\theta}$, noise precision $W\in\mathbb{S}_{++}^{d_y}$, and differentiable matrix map $K:\R^{d_\theta}\to\R^{d_y\times d_x}$. We write canonical Gaussian potentials as $\NatNormal(z\mid\eta,R)\propto\exp(\eta^{\T}z - \tfrac{1}{2}z^{\T}Rz)$ and scale-form Wishart densities with $\E[W]=\nu V$ as $\Wishart(W\mid\nu,V)\propto |W|^{(\nu-d_y-1)/2}\exp[-\tfrac{1}{2}\tr(V^{-1}W)]$.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.96\linewidth]{figures/factor_graph_architecture.pdf}
+  \caption{Forney-style factor graphs of the continuous transition calculus. \textbf{(a)}~Internal decomposition of the four-port node $f(y,x,\theta,W)=\Normal(y\mid K(\theta)x,W^{-1})$ with incoming messages $(\mu_x,\mu_y)$ and outgoing variational messages $(\nu_x,\nu_y,\nu_\theta,\nu_W)$. \textbf{(b)}~Recursive two-level composition: an upper parameter transition tracks drifting parameters $\theta_t$ and couples through an external equality node ($=$) directly into the matrix map $K_s$ of a lower state transition, while state $s_t$ and action $u_t$ enter the deterministic feature factor $\varphi$ on separate wires.}
+  \label{fig:architecture}
+\end{figure}
+
+\subsection{Local Affine Matrix Surrogate and Uncertainty Contractions}
+
+Around an expansion point $\hat{\theta}\in\R^{d_\theta}$ (taken as the current variational mean $m_\theta$), each transposed row of $K(\theta)$ admits the first-order affine surrogate
+\begin{equation}
+  K(\theta)_{i:}^{\T} \simeq c_i + F_i\theta,
+  \qquad
+  F_i = \left.\frac{\partial K(\theta)_{i:}^{\T}}{\partial \theta^{\T}}\right|_{\hat{\theta}} \in \R^{d_x\times d_\theta},
+  \qquad
+  c_i = K(\hat{\theta})_{i:}^{\T} - F_i\hat{\theta} \in \R^{d_x},
+  \label{eq:linearization}
+\end{equation}
+for $i=1,\ldots,d_y$. Equation~\eqref{eq:linearization} is exact whenever $K(\theta)$ is affine in $\theta$. For nonlinear physical parameterizations (such as log-mass or Euler--Lagrange discretizations), retaining the offset rows $C=[c_1,\ldots,c_{d_y}]^{\T}$ preserves the exact tangent hyperplane $\bar{A}=C+[F_i m_\theta]_{i}^{\T}=K(m_\theta)$ at $\hat{\theta}=m_\theta$.
+
+\begin{lemma}[Parameter-uncertainty contractions]
+\label{lem:contractions}
+Let $q(\theta)=\Normal(\theta\mid m_\theta,V_\theta)$ with $V_\theta\in\mathbb{S}_{+}^{d_\theta}$, let $\bar{W}\in\mathbb{S}_{+}^{d_y}$ and $S\in\mathbb{S}_{+}^{d_x}$, and let $K(\theta)$ follow Eq.~\eqref{eq:linearization} with mean $\bar{A}=K(m_\theta)$. Define
+\begin{equation}
+  U(\bar{W},V_\theta) = \sum_{i=1}^{d_y}\sum_{j=1}^{d_y} \bar{W}_{ij}\, F_i V_\theta F_j^{\T} \in \R^{d_x\times d_x},
+  \qquad
+  Q(S,V_\theta)_{ij} = \tr\!\left(F_i^{\T} S F_j V_\theta\right) \in \R^{d_y\times d_y}.
+  \label{eq:contractions}
+\end{equation}
+Then $U(\bar{W},V_\theta)\in\mathbb{S}_{+}^{d_x}$ and $Q(S,V_\theta)\in\mathbb{S}_{+}^{d_y}$ are symmetric positive semidefinite and satisfy
+\begin{equation}
+  \E_{q(\theta)}\!\left[K(\theta)^{\T}\bar{W}K(\theta)\right] = \bar{A}^{\T}\bar{W}\bar{A} + U(\bar{W},V_\theta),
+  \qquad
+  \E_{q(\theta)}\!\left[K(\theta)SK(\theta)^{\T}\right] = \bar{A}S\bar{A}^{\T} + Q(S,V_\theta).
+  \label{eq:quad-expectations}
+\end{equation}
+Moreover, if $x\sim\Normal(m_x,V_x)$ and $\epsilon\sim\Normal(0,\Sigma_\epsilon)$ are mutually independent of $\theta$, then $y=K(\theta)x+\epsilon$ has exact first two moments $\E[y]=\bar{A}m_x$ and
+\begin{equation}
+  \Cov(y) = \Sigma_\epsilon + \bar{A}V_x\bar{A}^{\T} + Q(m_xm_x^{\T},V_\theta) + Q(V_x,V_\theta).
+  \label{eq:predictive-covariance}
+\end{equation}
+\end{lemma}
+\begin{proof}
+Write $\delta=\theta-m_\theta$ so $\E[\delta]=0$, $\E[\delta\delta^{\T}]=V_\theta$, and $K(\theta)=\bar{A}+\Delta K(\delta)$ with row $\Delta K(\delta)_{i:}^{\T}=F_i\delta$. Expanding $(\bar{A}+\Delta K)^{\T}\bar{W}(\bar{A}+\Delta K)$ and $(\bar{A}+\Delta K)S(\bar{A}+\Delta K)^{\T}$, linear cross terms vanish in expectation while $\E[\Delta K^{\T}\bar{W}\Delta K]=\sum_{i,j}\bar{W}_{ij}F_i\E[\delta\delta^{\T}]F_j^{\T}=U(\bar{W},V_\theta)$ and $\E[(\Delta K\,S\,\Delta K^{\T})_{ij}]=\E[\delta^{\T}F_i^{\T}SF_j\delta]=Q(S,V_\theta)_{ij}$. Factoring $\bar{W}=L_W L_W^{\T}$, $S=L_S L_S^{\T}$, and $V_\theta=L_\theta L_\theta^{\T}$ gives $v^{\T}Uv=\sum_{a,b}\allowbreak(L_{W,:a}^{\T}[F_i^{\T}v]_i^{\T}L_{\theta,:b})^2\ge 0$ and $w^{\T}Q(S)w=\|\sum_i w_i L_S^{\T}F_i L_\theta\|_F^2\ge 0$. Applying Eq.~\eqref{eq:quad-expectations} to $S_{xx}=m_xm_x^{\T}+V_x$ and subtracting $\bar{A}m_xm_x^{\T}\bar{A}^{\T}$ yields Eq.~\eqref{eq:predictive-covariance}.
+\end{proof}
+
+When $\bar{W}=\E_{q(W)}[W]$ and $V_\theta$ are fixed locally, we abbreviate $U=U(\bar{W},V_\theta)$ and $Q(S)=Q(S,V_\theta)$. Notably, $Q(V_x,V_\theta)$ in Eq.~\eqref{eq:predictive-covariance} captures the multiplicative interaction between state covariance and parameter covariance during multi-step forecasting.
+
+\subsection{Inversion-Free Four-Port Closure}
+
+Under the structured variational family $q(y,x,\theta,W)=q(y,x)q(\theta)q(W)$, taking the expectation of $\log f(y,x,\theta,W)$ over $q(\theta)q(W)$ produces the effective two-port Gaussian potential $\widetilde{f}(y,x)\propto\NatNormal(x\mid 0,U)\Normal(y\mid\bar{A}x,\bar{W}^{-1})$.
+
+\begin{proposition}[Structured four-port closure]
+\label{prop:closure}
+Given incoming messages $\mu_x(x)=\NatNormal(x\mid\eta_x,R_x)$ and $\mu_y(y)=\NatNormal(y\mid\eta_y,R_y)$ with $R_y\succeq 0$ and $P=R_x+U\succ 0$, the joint endpoint posterior $q(y,x)\propto\mu_x(x)\mu_y(y)\widetilde{f}(y,x)$ is Gaussian with block precision
+\begin{equation}
+  R_q = \begin{bmatrix}
+    R_y + \bar{W} & -\bar{W}\bar{A} \\
+    -\bar{A}^{\T}\bar{W} & R_x + U + \bar{A}^{\T}\bar{W}\bar{A}
+  \end{bmatrix} \succ 0,
+  \label{eq:jointprecision}
+\end{equation}
+and the outgoing VMP messages across all four ports admit closed forms without $\bar{A}^{-1}$ or $R_y^{-1}$:
+\begin{align}
+  \nu_y(y) &= \Normal\!\left(y \,\middle|\, \bar{A}P^{-1}\eta_x,\; \bar{W}^{-1} + \bar{A}P^{-1}\bar{A}^{\T}\right),
+  \label{eq:forward}\\
+  \nu_x(x) &= \NatNormal\!\left(x \,\middle|\, \bar{A}^{\T}\bar{W}(R_y+\bar{W})^{-1}\eta_y,\; U + \bar{A}^{\T}T_y\bar{A}\right),
+  \quad T_y = \bar{W} - \bar{W}(R_y+\bar{W})^{-1}\bar{W},
+  \label{eq:backward}\\
+  \nu_\theta(\theta) &= \NatNormal\!\left(\theta \,\middle|\, \sum_{i,j}\bar{W}_{ij}F_i^{\T}(S_{xy,:j}-S_{xx}c_j),\; \sum_{i,j}\bar{W}_{ij}F_i^{\T}S_{xx}F_j\right),
+  \label{eq:parameter-message}\\
+  \nu_W(W) &\propto |W|^{1/2}\exp\!\left[-\tfrac{1}{2}\tr(DW)\right],
+  \quad D = S_{yy} - S_{yx}\bar{A}^{\T} - \bar{A}S_{xy} + \bar{A}S_{xx}\bar{A}^{\T} + Q(S_{xx}) \succeq 0,
+  \label{eq:wishart-message}
+\end{align}
+where $S_{xx}=\E_q[xx^{\T}]$, $S_{xy}=\E_q[xy^{\T}]=S_{yx}^{\T}$, and $S_{yy}=\E_q[yy^{\T}]$. The normalized factor average energy is $\mathcal{U}_f=-\E_q[\log f]=\tfrac{d_y}{2}\log(2\pi)-\tfrac{1}{2}\E_q[\log|W|]+\tfrac{1}{2}\tr(\bar{W}D)$.
+\end{proposition}
+\begin{proof}
+Multiplying $\mu_x(x)\mu_y(y)\widetilde{f}(y,x)$ collects quadratic forms directly into Eq.~\eqref{eq:jointprecision}; positive definiteness follows from $R_y+\bar{W}\succ 0$ and Schur complement $P+\bar{A}^{\T}T_y\bar{A}\succeq P\succ 0$. Integrating $x$ in $\mu_x(x)\widetilde{f}(y,x)$ yields Eq.~\eqref{eq:forward}, while integrating $y$ in $\mu_y(y)\widetilde{f}(y,x)$ gives Schur complement $U+\bar{A}^{\T}(\bar{W}-\bar{W}(R_y+\bar{W})^{-1}\bar{W})\bar{A}$ in Eq.~\eqref{eq:backward} (which coincides with $(\bar{W}^{-1}+R_y^{-1})^{-1}$ whenever $R_y\succ 0$, yet remains well-defined for singular $R_y\succeq 0$). Taking $\E_{q(y,x)q(W)}[\log f]$ under Eq.~\eqref{eq:linearization} yields Eq.~\eqref{eq:parameter-message}, and taking $\E_{q(y,x)q(\theta)}[\log f]$ via Lemma~\ref{lem:contractions} gives $D=\E_{q(y,x)q(\theta)}[(y-K(\theta)x)(y-K(\theta)x)^{\T}]\succeq 0$, producing Eq.~\eqref{eq:wishart-message} and $\mathcal{U}_f$.
+\end{proof}
+
+When $x=[s^{\T},z_{\mathrm{obs}}^{\T}]^{\T}$ concatenates a latent state $s\in\R^{d_s}$ with observed deterministic features $z_{\mathrm{obs}}$ (such as an executed control $u_t$ and unit intercept $1$), conditioning Eq.~\eqref{eq:jointprecision} on $z_{\mathrm{obs}}$ reduces the joint solve strictly to dimension $d_y+d_s$ with zero covariance on the observed coordinates. Likewise, accumulating Wishart inverse scale $V_n^{-1}=V_0^{-1}+\sum_{t=1}^n D_t$ avoids ever inverting a rank-deficient single-slice residual $D_t$.
+
+\begin{corollary}[Rectangular reshape and companion-noise-free $\mathrm{VAR}(p)$]
+\label{cor:var}
+For the column-major reshape map $K(\theta)=\matop_{d_y\times d_x}(\theta)$, Eq.~\eqref{eq:parameter-message} reduces to $\eta_\theta=\vecop(\bar{W}S_{yx})$ and $R_\theta=S_{xx}\kron\bar{W}$. In particular, a $d$-dimensional vector autoregression $z_t=\sum_{k=1}^p A_k z_{t-k}+\varepsilon_t$ with $\varepsilon_t\sim\Normal(0,\Lambda^{-1})$ is the rectangular specialization $y_t=z_t\in\R^d$, $x_t=[z_{t-1}^{\T},\ldots,z_{t-p}^{\T}]^{\T}\in\R^{dp}$, whose companion-state innovation covariance
+\begin{equation}
+  Q_{\mathrm{comp}} = \operatorname{blkdiag}\!\left(\Lambda^{-1},\, 0_{d(p-1)\times d(p-1)}\right)
+  \label{eq:var-covariance}
+\end{equation}
+has exact rank $d$ for all $p\ge 1$, requiring neither transition inversion nor $\epsilon I$ lag-wire noise padding.
+\end{corollary}
+
+\subsection{The Exact Endpoint-Factorization Gap}
+
+To understand precisely why naive mean-field VMP fails on noisy state-space identification, compare the structured constraint $q^{\mathrm{S}}(y,x)q(\theta)q(W)$ against the endpoint mean-field constraint $q^{\mathrm{MF}}(y)\allowbreak q^{\mathrm{MF}}(x)\allowbreak q(\theta)q(W)$.
+
+\begin{proposition}[Exact endpoint-factorization gap]
+\label{prop:gap}
+Fix $q(\theta)$, $q(W)$, and incoming Gaussian messages $(\mu_x,\mu_y)$ such that $R_q\succ 0$ in Eq.~\eqref{eq:jointprecision}. Then the structured belief $q^{\mathrm{S}}(y,x)$ and the unique converged endpoint mean-field stationary point $q^{\mathrm{MF}}(y)q^{\mathrm{MF}}(x)$ share \emph{identical} state means $(m_y^{\mathrm{MF}},m_x^{\mathrm{MF}})=(m_y^{\mathrm{S}},m_x^{\mathrm{S}})$, whereas $V_x^{\mathrm{MF}}=(R_x+U+\allowbreak\bar{A}^{\T}\bar{W}\bar{A})^{-1}\preceq V_x^{\mathrm{S}}$ and $V_{yx}^{\mathrm{MF}}=0$. Consequently, their outgoing parameter messages differ by
+\begin{align}
+  R_\theta^{\mathrm{S}} - R_\theta^{\mathrm{MF}}
+  &= \sum_{i,j} \bar{W}_{ij} F_i^{\T}\!\left(V_x^{\mathrm{S}} - V_x^{\mathrm{MF}}\right)F_j,
+  \label{eq:general-r-gap}\\
+  \eta_\theta^{\mathrm{S}} - \eta_\theta^{\mathrm{MF}}
+  &= \sum_{i,j} \bar{W}_{ij} F_i^{\T}\!\left(V_{xy,:j}^{\mathrm{S}} - (V_x^{\mathrm{S}} - V_x^{\mathrm{MF}})c_j\right),
+  \label{eq:general-eta-gap}
+\end{align}
+which specialize for $K(\theta)=\matop_{d_y\times d_x}(\theta)$ to
+\begin{equation}
+  R_\theta^{\mathrm{S}} - R_\theta^{\mathrm{MF}} = \left(V_x^{\mathrm{S}} - V_x^{\mathrm{MF}}\right)\kron\bar{W},
+  \qquad
+  \eta_\theta^{\mathrm{S}} - \eta_\theta^{\mathrm{MF}} = \vecop\!\left(\bar{W}V_{yx}^{\mathrm{S}}\right).
+  \label{eq:factorization-gap}
+\end{equation}
+\end{proposition}
+\begin{proof}
+Write Eq.~\eqref{eq:jointprecision} as $J$ with blocks $(J_{yy},J_{yx},J_{xy},J_{xx})$ and natural vector $h=(\eta_y,\eta_x)$. Coordinate-ascent VMP under $q(y)q(x)$ updates $q(y)=\Normal(J_{yy}^{-1}(h_y-J_{yx}m_x),J_{yy}^{-1})$ and $q(x)=\Normal(J_{xx}^{-1}(h_x-J_{xy}m_y),J_{xx}^{-1})$. Thus $(m_y,m_x)$ is stationary if and only if $J_{yy}m_y+J_{yx}m_x=h_y$ and $J_{xy}m_y+J_{xx}m_x=h_x$. Eliminating $m_y$ via $J_{yy}\succ 0$ gives $(J_{xx}-J_{xy}J_{yy}^{-1}J_{yx})m_x=h_x-J_{xy}J_{yy}^{-1}h_y$, the identical nonsingular Schur system solved by $q^{\mathrm{S}}(y,x)$, proving $(m_y^{\mathrm{MF}},m_x^{\mathrm{MF}})=(m_y^{\mathrm{S}},m_x^{\mathrm{S}})$. Mean outer products $m_xm_x^{\T}$ and $m_ym_x^{\T}$ therefore cancel identically in $S_{xx}^{\mathrm{S}}-S_{xx}^{\mathrm{MF}}=V_x^{\mathrm{S}}-V_x^{\mathrm{MF}}$ and $S_{yx}^{\mathrm{S}}-S_{yx}^{\mathrm{MF}}=V_{yx}^{\mathrm{S}}$. Substituting into Eq.~\eqref{eq:parameter-message} yields Eqs.~\eqref{eq:general-r-gap}--\eqref{eq:factorization-gap}.
+\end{proof}
+
+Proposition~\ref{prop:gap} pinpoints the failure mode: mean-field VMP gets the first-order state trajectory right at fixed $\theta$, yet omits $\vecop(\bar{W}V_{yx}^{\mathrm{S}})$ while overestimating regressor precision because $V_x^{\mathrm{MF}}\preceq V_x^{\mathrm{S}}$, driving systematic parameter attenuation on every outer iteration.
+
+\subsection{Missing-Information Calibration via Linear Response}
+\label{sec:lr}
+
+Even when endpoint correlations are preserved in $q(y,x)$, separating $q(y,x)$ from $q(\theta)$ computes $R_{\theta,\mathrm{post}}=R_{\theta,0}+\sum_t R_{\theta,t}$ at fixed state moments. Like the complete-data Fisher information in EM, $V_c=R_{\theta,\mathrm{post}}^{-1}$ ignores how perturbing $\theta$ shifts the inferred latent states.
+
+\begin{proposition}[Linear-response missing-information recovery]
+\label{prop:lr}
+Let $M:\R^{d_\theta}\to\R^{d_\theta}$ denote one variational parameter-mean update sweep around a stationary fixed point $m^\star=M(m^\star)$ with conditional covariance $V_c=R_{\theta,\mathrm{post}}(m^\star)^{-1}$ and Jacobian $J=\partial M/\partial m^{\T}|_{m^\star}$. Whenever $\rho(J)<1$, differentiating the canonically tilted fixed point $m_h^\star=M(m_h^\star)+V_c h+o(\|h\|)$ at $h=0$ yields the linear-response covariance \citep{meng1991sem,giordano2018lrvb}
+\begin{equation}
+  V_{\mathrm{LR}} = (I - J)^{-1} V_c.
+  \label{eq:lr}
+\end{equation}
+Furthermore, for any joint Gaussian quadratic precision $\bigl[\begin{smallmatrix}R_{zz} & -R_{z\theta}\\ -R_{\theta z} & R_{\theta\theta}\end{smallmatrix}\bigr]\succ 0$ over latent states $z$ and parameters $\theta$, the VMP sweep has $V_c=R_{\theta\theta}^{-1}$ and $J=V_c R_{\theta z}R_{zz}^{-1}R_{z\theta}$, and Eq.~\eqref{eq:lr} recovers the \emph{exact} Schur-complement marginal posterior covariance:
+\begin{equation}
+  V_{\mathrm{LR}} = \left(R_{\theta\theta} - R_{\theta z}R_{zz}^{-1}R_{z\theta}\right)^{-1}.
+  \label{eq:lr-exact-schur}
+\end{equation}
+\end{proposition}
+\begin{proof}
+Implicit differentiation of $m_h^\star=M_h(m_h^\star)$ gives $(I-J)\,\partial m_h^\star/\partial h^{\T}|_{0}=V_c$, which yields Eq.~\eqref{eq:lr} when $\rho(J)<1$. In the block-Gaussian case, fixed-$\theta$ state optimization sets $m_z(\theta)=R_{zz}^{-1}(h_z+R_{z\theta}\theta)$ and fixed-$z$ parameter optimization sets $M(m_\theta)=R_{\theta\theta}^{-1}(h_\theta+R_{\theta z}m_z(m_\theta))$, so $J=R_{\theta\theta}^{-1}R_{\theta z}R_{zz}^{-1}R_{z\theta}=V_c R_{\theta z}R_{zz}^{-1}R_{z\theta}$. Multiplying $V_{\mathrm{marg}}=(R_{\theta\theta}-R_{\theta z}R_{zz}^{-1}R_{z\theta})^{-1}$ on the left by $(I-J)=V_c(R_{\theta\theta}-R_{\theta z}R_{zz}^{-1}R_{z\theta})$ yields $(I-J)V_{\mathrm{marg}}=V_c$, establishing Eq.~\eqref{eq:lr-exact-schur}.
+\end{proof}
+
+In batch identification, our implementation audits stationarity, $\rho(J)<1$, symmetry, and $V_{\mathrm{LR}}\succ 0$ directly. In recursive online filtering at slice $t$, evaluating $J_t$ and $\Gamma_{y,t}=\partial m_{y,t}/\partial m_{\theta,t}^{\T}$ at the converged local affine surrogate propagates both calibrated parameter covariance $V_{\mathrm{LR},t}=(I-J_t)^{-1}V_{c,t}$ and total marginal state covariance $V_{y,t}^{\mathrm{LR}}=V_{y|\theta,t}+\Gamma_{y,t}V_{\mathrm{LR},t}\Gamma_{y,t}^{\T}$ to step $t+1$.
+
+\section{Recursive Composition and Epistemic Control}
+\label{sec:composition-control}
+
+\subsection{Dynamics Over Dynamics via Port Closure}
+
+Because every port of $f(y,x,\theta,W)$ exchanges conjugate Gaussian or Wishart messages, continuous transition nodes compose hierarchically without bespoke factor rules (Figure~\ref{fig:architecture}b). Coupling an upper parameter-evolution transition to a lower controlled plant transition gives
+\begin{equation}
+  g(\theta_t,\theta_{t-1},b,W_\theta) = \Normal\!\left(\theta_t \mid K_\theta(b)\theta_{t-1},\, W_\theta^{-1}\right),
+  \qquad
+  f(s_{t+1},r_t,\theta_t,W_s) = \Normal\!\left(s_{t+1} \mid K_s(\theta_t)r_t,\, W_s^{-1}\right),
+  \label{eq:hierarchy}
+\end{equation}
+where $r_t=\varphi(s_t,u_t)=[s_t^{\T},u_t^{\T},1]^{\T}$ is a deterministic feature vector keeping semantic states $s_t\in\R^{d_s}$ and control actions $u_t\in\R^{d_u}$ on distinct edges. At step $t$, multiplying the upper forward message $\nu_{g\to\theta_t}(\theta_t)$ from Eq.~\eqref{eq:forward} with the lower upward parameter message $\nu_{f\to\theta_t}(\theta_t)$ from Eq.~\eqref{eq:parameter-message} at the shared equality node ($=$), followed by Eq.~\eqref{eq:lr}, produces the calibrated belief $q(\theta_t)=\Normal(m_{\theta,t},V_{\theta,t})$.
+
+\subsection{Value-Convolved Backward Control Messages}
+
+Consider finite-horizon control as inference over $t=0,\ldots,H-1$ with Gaussian state-goal factors $\psi_{s,t}(s_t)=\Normal(s_t\mid s_t^\star,Q_t^{-1})$, action-effort factors $\psi_{u,t}(u_t)=\Normal(u_t\mid u_t^\star,R_t^{-1})$, and terminal goal $\psi_{s,H}(s_H)=\Normal(s_H\mid s_H^\star,Q_H^{-1})$. Along a nominal trajectory, write $z_t=[s_t^{\T},u_t^{\T}]^{\T}$ so $K_s(\theta)[z_t^{\T},1]^{\T}$ has mean $\bar{A}_t s_t+\bar{B}_t u_t+\bar{c}_t$, process covariance $\Sigma_t=\bar{W}_s^{-1}$, and partitioned parameter Jacobians $[F_{z,i}\;F_{c,i}]$ from Eq.~\eqref{eq:linearization}.
+
+If one takes $\E_{q(\theta)}[-\log p(s_{t+1}\mid s_t,u_t,\theta)]$ \emph{prior} to marginalizing $s_{t+1}$, the parameter-uncertainty penalty contracts against $\Sigma_t^{-1}$, which diverges in the deterministic-plant limit $\Sigma_t\to 0$. Contracting instead after convolving $s_{t+1}$ with the incoming backward cost-to-go message $(m_{t+1}^{\leftarrow},V_{t+1}^{\leftarrow})$ yields a universally well-posed recursion.
+
+\begin{proposition}[Value-convolved epistemic control messages]
+\label{prop:control}
+Let the backward message arriving at $s_{t+1}$ have moments $(m_{t+1}^{\leftarrow},V_{t+1}^{\leftarrow})$ with convolved precision $\Omega_t=(\Sigma_t+V_{t+1}^{\leftarrow})^{-1}\succ 0$. Taking the variational expectation of the convolved dynamic log-potential $-\log\Normal(K_s(\theta)[z_t^{\T},1]^{\T}\mid m_{t+1}^{\leftarrow},\Sigma_t+V_{t+1}^{\leftarrow})$ over $q(\theta)=\Normal(m_\theta,V_\theta)$ and multiplying by $\psi_{s,t}(s_t)\psi_{u,t}(u_t)$ yields a joint Gaussian potential $(j_t,J_t)$ on $z_t=(s_t,u_t)$:
+\begin{align}
+  J_t &= [\bar{A}_t\;\bar{B}_t]^{\T}\Omega_t[\bar{A}_t\;\bar{B}_t] + U_{zz,t}(\Omega_t,V_\theta) + \operatorname{blkdiag}(Q_t,R_t),
+  \nonumber\\
+  j_t &= [\bar{A}_t\;\bar{B}_t]^{\T}\Omega_t(m_{t+1}^{\leftarrow}-\bar{c}_t) + h_{z,t}(\Omega_t,V_\theta) + \begin{bmatrix}Q_t s_t^\star \\ R_t u_t^\star\end{bmatrix},
+  \label{eq:joint-control}
+\end{align}
+where $U_{zz,t}(\Omega_t,V_\theta)=\sum_{i,j}\Omega_{t,ij}F_{z,i}V_\theta F_{z,j}^{\T}\succeq 0$ and $h_{z,t}(\Omega_t,V_\theta)=-\sum_{i,j}\Omega_{t,ij}F_{z,i}V_\theta F_{c,j}$. Eliminating $u_t$ produces the conditional Gaussian policy and backward state message
+\begin{equation}
+  q(u_t\mid s_t) = \Normal\!\left(J_{uu,t}^{-1}(j_{u,t}-J_{us,t}s_t),\; J_{uu,t}^{-1}\right),
+  \quad
+  R_t^{\leftarrow} = J_{ss,t}-J_{su,t}J_{uu,t}^{-1}J_{us,t},
+  \quad
+  \eta_t^{\leftarrow} = j_{s,t}-J_{su,t}J_{uu,t}^{-1}j_{u,t}.
+  \label{eq:control-messages}
+\end{equation}
+In particular: (i)~$\Omega_t\to (V_{t+1}^{\leftarrow})^{-1}\succ 0$ remains finite as $\Sigma_t\to 0$ whenever $V_{t+1}^{\leftarrow}\succ 0$; (ii)~relative to certainty-equivalent control ($V_\theta=0$), the action block satisfies $J_{uu,t}^{\mathrm{unc}}-J_{uu,t}^{\mathrm{CE}}=U_{uu,t}(\Omega_t,V_\theta)\succeq 0$; and (iii)~$J_t$ reduces continuously to certainty-equivalent Riccati recursion as $V_\theta\to 0$.
+\end{proposition}
+\begin{proof}
+Applying Lemma~\ref{lem:contractions} with weight matrix $\Omega_t\succ 0$ to the residual $K_s(\theta)[z_t^{\T},1]^{\T}-m_{t+1}^{\leftarrow}$ produces quadratic precision $[\bar{A}_t\;\bar{B}_t]^{\T}\Omega_t[\bar{A}_t\;\bar{B}_t]+U_{zz,t}(\Omega_t,V_\theta)$ and linear term $[\bar{A}_t\;\bar{B}_t]^{\T}\Omega_t(m_{t+1}^{\leftarrow}-\bar{c}_t)+h_{z,t}(\Omega_t,V_\theta)$. Adding $\operatorname{blkdiag}(Q_t,R_t)$ and $[s_t^{\star\T}Q_t,\,u_t^{\star\T}R_t]^{\T}$ gives Eq.~\eqref{eq:joint-control}, and Gaussian Schur complement over $u_t$ gives Eq.~\eqref{eq:control-messages}. Claims~(i)--(iii) follow immediately from $\Sigma_t+V_{t+1}^{\leftarrow}\to V_{t+1}^{\leftarrow}$, Lemma~\ref{lem:contractions} ($U_{uu,t}(\Omega_t,V_\theta)\succeq 0$), and $U_{zz,t}(\Omega_t,0)=0$.
+\end{proof}
+
+Proposition~\ref{prop:control} explains how epistemic caution arises purely from local variational message passing: uncertainty in action-sensitive columns of $K_s(\theta)$ inflates $J_{uu,t}$ specifically along cost-to-go directions weighted by $\Omega_t$, tempering aggressive commands while $\theta$ is uncertain and recovering agile regulation once online learning contracts $V_\theta$.
+
+\paragraph{Machine-checked formalization in Lean~4.}
+Every algebraic claim in Lemma~\ref{lem:contractions}, Propositions~\ref{prop:closure}--\ref{prop:control}, and Corollary~\ref{cor:var}---including positive semidefiniteness of $U$ and $Q(S)$ in arbitrary dimensions, Woodbury equivalence of $T_y$, zero lag-block companion covariance, mean equivalence and exact Kronecker gaps $(V_x^{\mathrm{S}}-V_x^{\mathrm{MF}})\kron\bar{W}$ and $\vecop(\bar{W}V_{yx}^{\mathrm{S}})$, exact Schur recovery $(I-J)V_{\mathrm{marg}}=V_c$, and Loewner dominance $J_{uu,t}^{\mathrm{unc}}\succeq J_{uu,t}^{\mathrm{CE}}$---is formally verified in Lean~4 (\texttt{lean/CTransition.lean}) with zero \texttt{sorry} axioms and zero external library dependencies.
+
+\section{Experimental Evaluation}
+\label{sec:experiments}
+
+We evaluate the calculus in two stages: (1)~exact-posterior verification and interval calibration on latent linear transitions, isolating Propositions~\ref{prop:gap} and~\ref{prop:lr}; and (2)~closed-loop online identification, mid-flight adaptation, and multi-step forecasting on a 3D MuJoCo~4.2 underactuated slung-payload gantry.
+
+\subsection{Exact Posteriors and Linear-Response Calibration}
+\label{sec:exp-foundations}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figures/foundations_calibration.pdf}
+  \caption{Foundational verification and linear-response calibration. \textbf{(a)}~Across 50 paired replicates ($N=400$) and five input sensor precisions $\tau_x$, structured VMP overlays exact 1D numerical quadrature within $2.1\times 10^{-4}$ while endpoint mean field exhibits growing errors-in-variables attenuation as $\tau_x$ decreases. \textbf{(b)}~In multivariate identification ($d\in\{2,4,6\}$, 20 paired seeds), structured inference reduces relative Frobenius matrix error by $3.8\text{--}7.2\times$ at $\tau_x=1$. \textbf{(c)}~Raw conditional VMP parameter intervals $V_c$ severely undercover true matrix entries ($45.3\text{--}60.9\%$ at $d=4$), whereas $V_{\mathrm{LR}}$ restores nominal $93.8\text{--}96.6\%$ coverage.}
+  \label{fig:foundations}
+\end{figure}
+
+Consider latent transition pairs $x_n\sim\Normal(0,I_d)$, $y_n\mid x_n\sim\Normal(A^\star x_n,\tau_w^{-1}I_d)$ observed solely through noisy sensors $o_{x,n}\sim\Normal(x_n,\tau_x^{-1}I_d)$ and $o_{y,n}\sim\Normal(y_n,\tau_y^{-1}I_d)$ ($N=400$). In the scalar setting ($d=1$, $a^\star=1.35$, $\tau_w=25$, $\tau_y=4$, $\tau_x\in\{1,2,4,16,64\}$, 50 paired seeds), analytic marginalization of $(x_n,y_n)$ followed by 20{,}001-point quadrature provides the exact Bayesian posterior. Figure~\ref{fig:foundations}a shows that structured VMP matches exact posterior mean absolute error within $2.1\times 10^{-4}$ across all sensor precisions, whereas endpoint mean field suffers severe attenuation as $\tau_x$ decreases ($0.158$ vs.\ $0.043$ at $\tau_x=1$), directly confirming Proposition~\ref{prop:gap}.
+
+Across randomly drawn stable transitions in dimensions $d\in\{2,4,6\}$ ($4$, $16$, and $36$ parameters; $\tau_w=16$, $\tau_y=4$, $\tau_x\in\{1,4,16\}$, 20 paired seeds), structured inference reduces relative Frobenius matrix error by $3.8\text{--}7.2\times$ at $\tau_x=1$ ($0.079$ vs.\ $0.575$ at $d=2$; $0.115$ vs.\ $0.572$ at $d=4$; $0.151$ vs.\ $0.580$ at $d=6$; Figure~\ref{fig:foundations}b) and improves held-out observed-data log-likelihood in every configuration. Raw conditional VMP intervals $V_c$ cover only $40.0\text{--}60.9\%$ of nominal $95\%$ intervals ($23.8\text{--}54.6\%$ under mean field); applying Proposition~\ref{prop:lr} restores empirical coverage to $93.8\text{--}97.5\%$ across all dimensions and noise levels ($\max\rho(J)=0.9602$, relative skew $\le 2.1\times 10^{-7}$; Figure~\ref{fig:foundations}c).
+
+\subsection{Closed-Loop 3D Slung-Payload Gantry Transport in MuJoCo~4.2}
+\label{sec:exp-gantry}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figures/gantry_strip.pdf}
+  \caption{Online hierarchical identification and uncertainty-aware control on the 3D MuJoCo~4.2 slung-payload gantry (development seed 1502, \emph{Mid-Flight Payload Drop}, excluded from test statistics). \textbf{(a)}~Close-up 3D keyframes across initial transport ($0.5\,\mathrm{s}$), unannounced $2.15\to 0.38\,\mathrm{kg}$ ballast release ($3.2\,\mathrm{s}$), online re-identification and anti-sway braking ($5.5\,\mathrm{s}$), and deadbeat settling inside the $2.0\,\mathrm{cm}$ landing ring ($9.0\,\mathrm{s}$). \textbf{(b)}~Online payload-mass posterior mean and $95\%$ linear-response credible interval tracking the step mass drop, contrasted against static-parameter and endpoint mean-field VMP. \textbf{(c)}~Closed-loop 3D payload-tip position error entering and holding the $<2.0\,\mathrm{cm}$ precision band.}
+  \label{fig:gantry-strip}
+\end{figure}
+
+We next evaluate closed-loop physical transport on a 3D underactuated slung-payload gantry in MuJoCo~4.2 \citep{abdelrahman2003cranes,todorov2012mujoco} (Figure~\ref{fig:gantry-strip}). A planar overhead carriage of known mass $m_c=1.0\,\mathrm{kg}$ translates along orthogonal rails at height $z=1.15\,\mathrm{m}$ under bounded commands $u_t\in[-12,12]^2\,\mathrm{N}$ ($\Delta t=0.04\,\mathrm{s}$, 10 substeps, $T=225$ steps $=9.0\,\mathrm{s}$). Suspended via a two-axis spherical gimbal is an unactuated payload of unknown mass $m_p$ on a cable of unknown length $L$, driven by actuators of unknown force gain $\kappa_u$. Bringing the suspended load to dead rest over a target pad $p^\star\in\R^2$ without breaching a $40^\circ$ anti-spill swing envelope requires anti-sway counter-accelerations matched online to the coupled pendulum frequency and inertia ratio.
+
+\paragraph{Setup and matched online ablations.}
+The plant state is $s_t=[q_x,q_y,\alpha_x,\alpha_y,\dot{q}_x,\dot{q}_y,\dot{\alpha}_x,\dot{\alpha}_y]^{\T}\in\R^8$, and the unknown log-parameter vector is $\theta=[\log m_p,\log L,\log\kappa_u]^{\T}\in\R^3$. A local Euler--Lagrange midpoint discretization supplies the affine expansion $K_s(\theta)$ around the current belief mean while MuJoCo~4.2 integrates full 3D rigid-body mechanics. Sensors return noisy optical and MEMS observations $o_t\sim\Normal(s_t,\Sigma_{\mathrm{obs}})$ ($\sigma_q=6\,\mathrm{mm}$, $\sigma_\alpha=0.8^\circ$, $\sigma_v=7.5\,\mathrm{cm/s}$, $\sigma_\omega=10.3^\circ/\mathrm{s}$, doubled in the severe-noise regime). All adaptive methods start from the broad prior $\theta_0\sim\Normal(\log[0.85,0.50,0.85],\operatorname{diag}(0.80^2,0.55^2,0.85^2))$ with zero offline trajectory pre-training and drive the identical 30-step receding-horizon backward controller (Proposition~\ref{prop:control}):
+\begin{itemize}
+  \item \textbf{Structured VMP + LR + Epistemic MPC (Ours):} Two-level composed hierarchy (Eq.~\eqref{eq:hierarchy}) with online linear-response calibration (Proposition~\ref{prop:lr}) and value-convolved caution $U_{zz,t}(\Omega_t,V_{\theta,t})$ (Proposition~\ref{prop:control}).
+  \item \textbf{Structured VMP + LR + Certainty-Equivalent MPC:} Identical calibrated estimator, setting $U_{zz,t}=0$ ($V_{\theta,t}=0$ in planning) to isolate epistemic action caution.
+  \item \textbf{Structured VMP (uncalibrated raw $V_c$):} Identical hierarchy and controller without online linear-response missing-information calibration, isolating Proposition~\ref{prop:lr} in closed loop.
+  \item \textbf{Static-Parameter Structured VMP:} Removes the upper parameter transition ($W_\theta^{-1}\to 0$), isolating recursive hierarchical adaptation.
+  \item \textbf{Endpoint Mean-Field VMP:} Replaces $q(s_t,s_{t-1})$ by factorized $q(s_t)q(s_{t-1})$, isolating Proposition~\ref{prop:gap}.
+  \item \textbf{Joint State--Parameter EKF (11D):} Monolithic extended Kalman filter over $[s_t^{\T},\theta_t^{\T}]^{\T}\in\R^{11}$ sharing identical priors, process covariance, and parameter random-walk variance.
+  \item \textbf{Oracle True Parameters:} Uses ground-truth $\theta_t^\star$ with causal state filtering on the same noisy sensors.
+\end{itemize}
+
+Four regimes are tested across 20 disjoint paired seeds (2000--2019; 80 trials per method, 560 episodes total): (1)~\emph{Heavy} ($m_p=2.25\,\mathrm{kg}$, $L=0.56\,\mathrm{m}$, $\kappa_u=1.25$); (2)~\emph{High-Gain} ($m_p=0.42\,\mathrm{kg}$, $L=0.22\,\mathrm{m}$, $\kappa_u=2.95$); (3)~\emph{Payload Drop} ($m_p:2.15\to 0.38\,\mathrm{kg}$ unannounced at $t=3.0\,\mathrm{s}$, $L=0.32\,\mathrm{m}$, $\kappa_u=1.80$); and (4)~\emph{$2\times$ Noise Shift} ($2\times\Sigma_{\mathrm{obs}}^{1/2}$, $m_p:1.90\to 0.48\,\mathrm{kg}$ and $\kappa_u:1.95\to 1.15$ at $t=3.0\,\mathrm{s}$). Success requires terminal payload error $<2.0\,\mathrm{cm}$, settling speed $<4.0\,\mathrm{cm/s}$ over the final 15 steps, and peak swing $\le 40^\circ$.
+
+\begin{table}[t]
+  \centering
+  \small
+  \setlength{\tabcolsep}{4.2pt}
+  \resizebox{\linewidth}{!}{\input{tables/gantry_results.tex}}
+  \caption{Closed-loop 3D MuJoCo~4.2 slung-payload transport across four physical regimes and 20 paired test seeds per regime (560 episodes total). All adaptive methods operate strictly online from the same noisy sensor streams and broad prior with zero offline pre-training.}
+  \label{tab:gantry}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figures/gantry_results.pdf}
+  \caption{Closed-loop 3D gantry transport and multi-step rollout forecasting in MuJoCo~4.2. \textbf{(a)}~Aggregate precision landing and safety rate across 80 trials per method. \textbf{(b)}~Open-loop multi-step configuration RMSE across horizons $H\in\{1,5,10,25\}$ steps (up to $1.0\,\mathrm{s}$ ahead) on 40 disjoint held-out trajectories. \textbf{(c)}~Empirical $95\%$ predictive interval coverage using Lemma~\ref{lem:contractions}.}
+  \label{fig:gantry-results}
+\end{figure}
+
+\paragraph{Closed-loop and multi-step forecasting results.}
+Table~\ref{tab:gantry} and Figure~\ref{fig:gantry-results} report the complete 560-episode and 800-forecast benchmark. Composed structured VMP with online linear-response calibration and epistemic control achieves $80/80$ ($100.0\%$) precision landing across all four regimes, with $0.40\,\mathrm{cm}$ mean terminal payload error (median $0.35\,\mathrm{cm}$), $0.321$ mean log-parameter error, and zero breaches of the $40^\circ$ anti-spill envelope (matching the $80/80$ success rate and $0.46\,\mathrm{cm}$ mean error of the noisy-sensor oracle). Each controlled ablation isolates a specific theoretical mechanism:
+\begin{itemize}
+  \item \emph{Endpoint cross-covariance (Proposition~\ref{prop:gap}):} Factorizing consecutive states in endpoint mean-field VMP collapses aggregate success to $22/80$ ($27.5\%$, mean error $106.73\,\mathrm{cm}$, $40$ spill violations, parameter error $2.553$; paired seed-clustered gain $+72.5$\,percentage points, $95\%$ bootstrap CI $[+68.8,+75.0]$\,pp), failing completely on \emph{High-Gain} ($0/20$) and \emph{Payload Drop} ($0/20$) as attenuated pendulum dynamics mistime anti-sway counter-impulses.
+  \item \emph{Online linear-response calibration (Proposition~\ref{prop:lr}):} Omitting $(I-J_t)^{-1}$ in uncalibrated raw-$V_c$ VMP more than doubles final parameter error ($0.668$ vs.\ $0.321$) and drops success on \emph{$2\times$ Noise Shift} from $20/20$ ($0.58\,\mathrm{cm}$) to $13/20$ ($65.0\%$, $1.64\,\mathrm{cm}$; aggregate $73/80=91.2\%$, paired gain $+8.8$\,pp, CI $[+3.8,+13.8]$\,pp), because overconfident pre-shift complete-data precision resists adaptation after the $t=3.0\,\mathrm{s}$ mass and gain shift.
+  \item \emph{Recursive hierarchical tracking and epistemic sway damping (Proposition~\ref{prop:control}):} Removing the upper parameter transition node in Static-Parameter VMP drops \emph{Payload Drop} success from $20/20$ ($0.31\,\mathrm{cm}$) to $15/20$ ($75.0\%$, $0.67\,\mathrm{cm}$; aggregate $75/80=93.8\%$, paired gain $+6.2$\,pp, CI $[+2.5,+11.2]$\,pp). With calibrated identification, certainty-equivalent MPC also lands $80/80$ trials, yet including value-convolved epistemic curvature $U_{uu,t}(\Omega_t,V_{\theta,t})$ reduces mean peak cable tilt on \emph{High-Gain} (where initial actuator gain is $3.5\times$ the prior mean on a $0.22\,\mathrm{m}$ cable) from $22.7^\circ$ down to $19.2^\circ$.
+  \item \emph{Comparison against monolithic $11\mathrm{D}$ Joint EKF:} Modular composed VMP outperforms the unfactorized $11\mathrm{D}$ Joint EKF ($68/80=85.0\%$, $12$ spill violations, parameter error $0.636$; paired gain $+15.0$\,pp, CI $[+8.8,+21.2]$\,pp). On \emph{Payload Drop}, single-pass EKF linearization around the sudden $2.15\to 0.38\,\mathrm{kg}$ discontinuity incurs $39.0^\circ$ mean peak swing and $10$ spill violations ($10/20$), whereas five local variational sweeps per step re-identify the lighter mass smoothly ($26.9^\circ$, $0$ violations).
+\end{itemize}
+
+On 40 disjoint held-out trajectories (seeds 3000--3009) scored across non-straddling pre- and post-shift origins at horizons $H\in\{1,5,10,25\}$ steps (up to $1.0\,\mathrm{s}$ ahead), structured VMP with linear response reduces configuration RMSE by $2.2\text{--}5.9\times$ relative to endpoint mean field ($0.009, 0.017, 0.021, 0.029$ vs.\ $0.053, 0.061, 0.066, 0.062$) and by $1.6\text{--}2.2\times$ relative to uncalibrated raw $V_c$ ($0.020, 0.029, 0.038, 0.047$; Figure~\ref{fig:gantry-results}b). Propagating calibrated $V_{\mathrm{LR}}$ through $Q(S_{xx},V_\theta)$ in Lemma~\ref{lem:contractions} yields strictly negative Gaussian rollout NLL at every horizon ($-2.81$ to $-0.58$ vs.\ $+0.96$ to $+9.60$ for raw $V_c$ and $+10.96$ to $+49.73$ for mean field) and raises empirical $95\%$ rollout coverage from $43.4\text{--}58.3\%$ (raw $V_c$) and $5.9\text{--}35.6\%$ (mean field) to $82.0\text{--}88.0\%$, matching or exceeding monolithic Joint EKF ($75.6\text{--}85.5\%$; Figure~\ref{fig:gantry-results}c). Stripped of reactive graph-scheduling machinery, the full closed-loop step---five two-level structured VMP sweeps, online linear-response calibration, and two relinearized 30-step backward epistemic control passes---executes in $15.5\,\mathrm{ms}$ per $40\,\mathrm{ms}$ physical tick in plain single-threaded NumPy ($6.8\,\mathrm{ms}$ estimation, $8.7\,\mathrm{ms}$ planning), running more than $2.5\times$ faster than real time.
+
+\section{Discussion and Conclusion}
+\label{sec:discussion}
+
+Maintaining parameter covariance scales as $O(d_\theta^2)$ with $O(d_\theta^3)$ canonical updates and $2d_\theta$ fixed-factor sweeps for online linear response, targeting compact physical, mechanical, and state-space parameterizations ($d_\theta\sim 1\text{--}10^2$) where interpretability, online data efficiency, and calibrated uncertainty are essential. Likewise, Eq.~\eqref{eq:linearization} assumes local differentiability of $K(\theta)$; nonsmooth hybrid contact switches require pairing continuous transition factors with discrete switching variables. Equally important is an architectural lesson: factor graphs are a language for deriving and composing local inference rules, not a mandate to execute dynamic message-scheduling engines at runtime. Expressing the composed calculus directly as contiguous matrix algebra avoids the runtime bloat that stalled earlier Bayesian toolboxes and makes calibrated variational identification practical inside tight feedback loops.
+
+Within this scope, preserving the joint Gaussian belief across consecutive states closes variational message passing analytically across filtering, system identification, precision learning, hierarchical parameter tracking, and uncertainty-aware control. Coupled with linear-response missing-information calibration and value-convolved epistemic action regularization---and backed by machine-checked proofs in Lean~4---the continuous transition node offers a clean, rigorous foundation for adaptive control on factor graphs.
+
+\input{main_refs.tex}
+
+\end{document}

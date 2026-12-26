@@ -1,0 +1,5 @@
+# Exact pinned package versions verified for deterministic benchmark reproduction (Python 3.11, macOS arm64 / Linux x86_64)
+numpy==1.26.4
+mujoco==4.2.0
+matplotlib==3.11.2
+pillow==12.3.0

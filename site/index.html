@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Continuous Transition — Structured Variational Message Passing</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta name="description" content="Structured variational message passing for online identification, linear-response uncertainty calibration, and epistemic closed-loop control, machine-checked in Lean 4.">
+<link rel="stylesheet" href="styles.css">
+<script>document.documentElement.classList.add("js")</script>
+<script src="telemetry_data.js" defer></script>
+<script src="app.js" defer onerror="document.documentElement.classList.remove('js')"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<nav class="nav" aria-label="Continuous Transition">
+  <a class="nav-title" href="#top">Continuous Transition</a>
+  <div class="explore">
+    <button class="pill out" id="exploreBtn" type="button" aria-expanded="false" aria-controls="exploreMenu">Explore</button>
+    <div class="explore-menu" id="exploreMenu" hidden>
+      <a href="#highlights">Highlights</a>
+      <a href="#method">Four-port calculus</a>
+      <a href="#regimes">Closer look</a>
+      <a href="#videos">Side-by-side beliefs</a>
+      <a href="#results">MuJoCo 4.2 benchmark</a>
+      <a href="#abstract">Why it works</a>
+      <a href="#code">Questions &amp; Lean 4</a>
+      <a href="#bibtex">Paper &amp; citation</a>
+    </div>
+  </div>
+  <a class="pill out hide-sm" href="supplement.pdf">Derivations</a>
+  <a class="pill solid" href="paper.pdf">Paper</a>
+</nav>
+
+<main id="main">
+
+<section class="hero" id="top">
+  <div class="wrap">
+    <p class="eyebrow rv">Structured Variational Message Passing</p>
+    <h1 class="hx rv">Online identification. <br>Closed-loop caution.</h1>
+    <p class="hero-sub rv">One four-port factor node for state filtering, non-stationary parameter learning, and uncertainty-aware control — formally verified in Lean 4.</p>
+  </div>
+  <div class="wrap-mid hero-stage">
+    <div class="ph media rv" id="heroMedia">
+      <video id="heroV" poster="assets/hero_poster.png" autoplay loop muted playsinline preload="auto" disablepictureinpicture aria-label="3D MuJoCo 4.2 slung-payload gantry adapting online to an unannounced mid-flight payload release and landing inside a 2 cm ring.">
+        <source src="assets/hero_gantry.mp4" type="video/mp4">
+      </video>
+      <button class="vbtn" id="heroBtn" type="button" aria-label="Pause the video">
+        <svg viewBox="0 0 18 18" aria-hidden="true"><path id="heroIcon" d="M4 2.5h3.4v13H4zM10.6 2.5H14v13h-3.4z" fill="currentColor"/></svg>
+      </button>
+    </div>
+    <div class="buy">
+      <p><!--STAT_SUCC_OURS--> closed-loop precision · <!--STAT_ERR_OURS--> cm mean error.<span>560 MuJoCo 4.2 episodes · 27 Lean 4 theorems (0 sorry).</span></p>
+      <a class="cta" href="paper.pdf">Paper</a>
+    </div>
+  </div>
+</section>
+
+<section class="sec band clip" id="highlights" aria-roledescription="carousel" aria-label="Highlights">
+  <div class="wrap headrow">
+    <h2 class="hl-head rv">Get the highlights.</h2>
+    <a class="lnk rv" href="paper.pdf">Read the manuscript <svg viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="8" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M7.4 5.8l4.2 3.2-4.2 3.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+  </div>
+  <div class="track hl-track" id="hlTrack">
+    <article class="hcard" aria-roledescription="slide" aria-label="1 of 3" data-dwell="6.5">
+      <h3>Unannounced 2.15 → 0.38 kg payload drop.<br>Re-identified online in closed loop.</h3>
+      <div class="ph media">
+        <video class="hlv fit" loop muted playsinline preload="metadata" disablepictureinpicture aria-label="Composed two-level structured VMP adapting online to an unannounced mid-flight payload drop.">
+          <source src="assets/regime_drop.mp4" type="video/mp4">
+        </video>
+      </div>
+    </article>
+    <article class="hcard" aria-roledescription="slide" aria-label="2 of 3" data-dwell="6.5">
+      <h3>Endpoint mean field collapses to <!--STAT_PCT_MF-->.<br>Structured VMP achieves <!--STAT_PCT_OURS-->.</h3>
+      <div class="ph media">
+        <video class="hlv fit" loop muted playsinline preload="metadata" disablepictureinpicture aria-label="Endpoint mean-field factorization loses cross-time covariance and misses the landing pad.">
+          <source src="assets/cmp_drop_mf.mp4" type="video/mp4">
+        </video>
+      </div>
+    </article>
+    <article class="hcard" aria-roledescription="slide" aria-label="3 of 3" data-dwell="6.5">
+      <h3>40–61% raw VMP parameter coverage.<br>94–98% after linear-response calibration.</h3>
+      <div class="ph media">
+        <img class="fit" src="assets/foundations_calibration.svg" alt="Foundational verification against exact numerical quadrature and 95% linear-response interval calibration.">
+      </div>
+    </article>
+  </div>
+  <div class="pager-row">
+    <div class="pager" id="hlPager" role="group" aria-label="Choose a highlight"></div>
+    <button class="playbtn" id="hlPlay" type="button" aria-label="Pause highlights">
+      <svg viewBox="0 0 18 18" aria-hidden="true"><path id="hlPlayIcon" d="M4 2.5h3.4v13H4zM10.6 2.5H14v13h-3.4z" fill="currentColor"/></svg>
+    </button>
+  </div>
+</section>
+
+<section class="sec" id="method">
+  <div class="wrap-copy story-head">
+    <p class="eyebrow rv">The Calculus</p>
+    <h2 class="hx rv">One factor. <br>Four conjugate ports.</h2>
+    <p class="lede rv">Retaining the joint Gaussian belief across consecutive states closes message passing across state endpoints, physical parameters, and noise precision <b>without inverting the transition matrix or padding companion lags with artificial noise.</b></p>
+  </div>
+  <div class="wrap-mid ffg-box rv">
+    <div class="ffg-inner">
+      <img src="assets/factor_graph_architecture.svg" alt="Forney-style factor graph of the four-port continuous transition node and its recursive two-level composition with separate state and action edges.">
+    </div>
+    <p class="ffg-cap"><b>a</b> Four-port continuous transition node <i>f</i>(<i>y, x, θ, W</i>) = <i>N</i>(<i>y</i> | <i>K</i>(<i>θ</i>)<i>x</i>, <i>W</i><sup>−1</sup>) under structured <i>q</i>(<i>y, x</i>)<i>q</i>(<i>θ</i>)<i>q</i>(<i>W</i>). <b>b</b> Recursive composition: an upper transition tracks non-stationary parameters <i>θ<sub>t</sub></i> feeding the lower controlled plant <i>K<sub>s</sub></i> directly through a shared equality node.</p>
+  </div>
+  <div class="wrap-mid bsum rv" role="table" aria-label="Machine-checked propositions">
+    <div class="bs-row" role="row">
+      <p class="bs-r" role="rowheader"><b>Proposition 1</b><span>Inversion-free Schur closure</span></p>
+      <p class="bs-desc" role="cell">Outgoing state messages use <i>T<sub>y</sub></i> = <i>W̄</i> − <i>W̄</i>(<i>R<sub>y</sub></i> + <i>W̄</i>)<sup>−1</sup><i>W̄</i>, avoiding <i>K</i>(<i>θ</i>)<sup>−1</sup> and <i>R<sub>y</sub></i><sup>−1</sup>. <b>Rectangular transitions and rank-<i>d</i> companion-form VAR(<i>p</i>) models run with zero ε-jitter.</b></p>
+    </div>
+    <div class="bs-row" role="row">
+      <p class="bs-r" role="rowheader"><b>Proposition 2</b><span>Exact factorization gap</span></p>
+      <p class="bs-desc" role="cell">Converged endpoint mean field and structured inference share <b>identical fixed-parameter state means</b> yet differ in their upward parameter messages by (<i>V<sub>x</sub></i><sup>S</sup> − <i>V<sub>x</sub></i><sup>MF</sup>) ⊗ <i>W̄</i> and vec(<i>W̄ V<sub>yx</sub></i><sup>S</sup>).</p>
+    </div>
+    <div class="bs-row" role="row">
+      <p class="bs-r" role="rowheader"><b>Proposition 3</b><span>Linear-response calibration</span></p>
+      <p class="bs-desc" role="cell">Separating states from parameters yields complete-data conditional covariance <i>V<sub>c</sub></i>. <b>Applying <i>V</i><sub>LR</sub> = (<i>I</i> − <i>J</i>)<sup>−1</sup><i>V<sub>c</sub></i> recovers the exact Schur-complement marginal posterior covariance</b> on block-Gaussian systems.</p>
+    </div>
+    <div class="bs-row" role="row">
+      <p class="bs-r" role="rowheader"><b>Proposition 4</b><span>Value-convolved caution</span></p>
+      <p class="bs-desc" role="cell">Contracting parameter covariance <i>V<sub>θ</sub></i> against the convolved backward precision Ω<sub><i>t</i></sub> = (Σ<sub><i>t</i></sub> + <i>V</i><sub><i>t</i>+1</sub><sup>←</sup>)<sup>−1</sup> adds positive-semidefinite curvature <i>U<sub>uu,t</sub></i>(Ω<sub><i>t</i></sub>, <i>V<sub>θ</sub></i>) ⪰ 0, <b>remaining well-posed even at Σ<sub><i>t</i></sub> = 0.</b></p>
+    </div>
+  </div>
+</section>
+
+<section class="look" id="regimes">
+  <div class="look-band">
+    <div class="wrap"><h2 class="hl-head rv">Take a closer look.</h2></div>
+  </div>
+  <div class="look-panel">
+    <div class="viewer">
+      <div class="vw-side">
+        <div class="chips" id="chips" role="group" aria-label="Physical regime">
+          <div class="chip" data-layer="drop" data-shift="1" data-label="Payload drop" data-open>
+            <button type="button" aria-pressed="true"><span class="ic"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M5 1v8M1 5h8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span>Payload drop</button>
+            <p><b>Unannounced 2.15 → 0.38 kg release at 3.0 s.</b> The two-level VMP hierarchy re-identifies payload mass online and reshapes anti-sway braking.</p>
+          </div>
+          <div class="chip" data-layer="highgain" data-shift="0" data-label="High-gain cable">
+            <button type="button" aria-pressed="false"><span class="ic"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M5 1v8M1 5h8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span>High-gain cable</button>
+            <p><b>Short 0.22 m cable and 3.5× unknown drive gain.</b> Epistemic curvature <i>U<sub>uu,t</sub></i> tempers initial impulses before gain identification converges.</p>
+          </div>
+          <div class="chip" data-layer="heavy" data-shift="0" data-label="Heavy payload">
+            <button type="button" aria-pressed="false"><span class="ic"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M5 1v8M1 5h8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span>Heavy payload</button>
+            <p><b>2.25 kg load on a 0.56 m cable.</b> Coupled carriage–pendulum inertia requires precision counter-acceleration to settle within 2.0 cm.</p>
+          </div>
+          <div class="chip" data-layer="noise" data-shift="1" data-label="2× noise + shift">
+            <button type="button" aria-pressed="false"><span class="ic"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M5 1v8M1 5h8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span>2× noise + shift</button>
+            <p><b>Doubled encoder &amp; MEMS noise with simultaneous mass and gain drop at 3.0 s.</b> Linear-response covariance prevents premature belief lock-in.</p>
+          </div>
+        </div>
+        <p class="vw-desc" id="vwDesc" aria-live="polite"></p>
+      </div>
+      <div class="stage rv">
+        <div class="ph vid">
+          <video class="on" data-layer="drop" loop muted playsinline preload="auto" disablepictureinpicture aria-label="Mid-flight payload drop 3D simulation">
+            <source src="assets/regime_drop.mp4" type="video/mp4">
+          </video>
+          <video data-layer="highgain" loop muted playsinline preload="metadata" disablepictureinpicture aria-label="High-gain short-cable 3D simulation">
+            <source src="assets/regime_highgain.mp4" type="video/mp4">
+          </video>
+          <video data-layer="heavy" loop muted playsinline preload="metadata" disablepictureinpicture aria-label="Heavy payload 3D simulation">
+            <source src="assets/regime_heavy.mp4" type="video/mp4">
+          </video>
+          <video data-layer="noise" loop muted playsinline preload="metadata" disablepictureinpicture aria-label="Doubled sensor noise and dual shift 3D simulation">
+            <source src="assets/regime_noise.mp4" type="video/mp4">
+          </video>
+        </div>
+        <div class="stage-meta">
+          <span class="stage-read" id="teleMass">Mass est. <b>— kg</b> (true — kg)</span>
+          <span class="stage-read" id="teleErr">Tip error <b>— cm</b> · Swing <b>—°</b></span>
+        </div>
+      </div>
+      <div class="vw-ctrl">
+        <div class="scrub">
+          <output class="scrub-out" id="scrubOut" for="scrub"><span class="so-m" id="scrubMode">Payload drop</span> <span id="scrubTime">0.0 s</span></output>
+          <button class="scrub-play" id="scrubPlay" type="button" aria-label="Pause the video">
+            <svg viewBox="0 0 18 18" aria-hidden="true"><path id="scrubIcon" d="M4 2.5h3.4v13H4zM10.6 2.5H14v13h-3.4z" fill="currentColor"/></svg>
+          </button>
+          <div class="rail" id="rail" data-shift="1">
+            <span class="rmark" aria-hidden="true">Regime shift · 3.0 s</span>
+            <div class="rtrack" aria-hidden="true"><div class="rfill" id="rfill"></div></div>
+            <span class="rtick" aria-hidden="true"></span>
+            <input id="scrub" type="range" min="0" max="4.5" step="0.02" value="0" aria-label="Trajectory time">
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="sec band" id="results">
+  <div class="wrap-copy story-head">
+    <p class="eyebrow rv">MuJoCo 4.2 Benchmark</p>
+    <h2 class="hx rv">Every mechanism. <br>Isolated.</h2>
+    <p class="lede rv">560 closed-loop episodes across four physical regimes and 20 disjoint paired test seeds, with zero offline trajectory pre-training. <b>Every estimator drives the identical physical parameterization and receding-horizon optimality factors.</b></p>
+  </div>
+  <div class="wrap-mid">
+    <div class="fcmp rv" id="videos">
+      <h3 class="fcmp-h">One disturbance. Two beliefs.</h3>
+      <div class="fseg" role="group" aria-label="Ablation comparison">
+        <button type="button" data-g="mf" aria-pressed="true">Endpoint factorization</button>
+        <button type="button" data-g="static" aria-pressed="false">Hierarchical tracking</button>
+        <button type="button" data-g="ce" aria-pressed="false">Epistemic caution</button>
+        <button type="button" data-g="raw" aria-pressed="false">Linear-response V<sub>LR</sub></button>
+      </div>
+      <div class="fpair" id="fpair">
+        <figure class="fpanel">
+          <div class="fvid">
+            <video id="cmpLeft" loop muted playsinline preload="metadata" disablepictureinpicture aria-label="Ablation baseline 3D trajectory">
+              <source src="assets/cmp_drop_mf.mp4" type="video/mp4">
+            </video>
+          </div>
+          <figcaption id="capLeft"><b>Endpoint Mean-Field VMP</b> · discards Cov(<i>s<sub>t</sub>, s<sub>t−1</sub></i>)</figcaption>
+        </figure>
+        <figure class="fpanel">
+          <div class="fvid">
+            <video id="cmpRight" loop muted playsinline preload="metadata" disablepictureinpicture aria-label="Composed Structured VMP 3D trajectory">
+              <source src="assets/cmp_drop_ours.mp4" type="video/mp4">
+            </video>
+          </div>
+          <figcaption id="capRight"><b>Structured VMP + LR + Epistemic MPC</b> · Ours</figcaption>
+        </figure>
+      </div>
+      <div class="fbar">
+        <p class="fcap" id="fcap" aria-live="polite"><b>Errors-in-variables attenuation mistimes anti-sway braking.</b> Retaining the joint state-pair belief lands cleanly inside the 2.0 cm target ring.</p>
+        <button class="fplay" id="fplay" type="button" aria-label="Pause comparison videos">
+          <svg viewBox="0 0 18 18" aria-hidden="true"><path id="fplayIcon" d="M4 2.5h3.4v13H4zM10.6 2.5H14v13h-3.4z" fill="currentColor"/></svg>
+        </button>
+      </div>
+      <div hidden aria-hidden="true">
+        <video preload="none"><source src="assets/cmp_drop_static.mp4" type="video/mp4"></video>
+        <video preload="none"><source src="assets/cmp_fast_ours.mp4" type="video/mp4"></video>
+        <video preload="none"><source src="assets/cmp_fast_ce.mp4" type="video/mp4"></video>
+        <video preload="none"><source src="assets/cmp_fast_raw.mp4" type="video/mp4"></video>
+      </div>
+    </div>
+
+    <div class="ftile rv">
+      <table class="ftable">
+        <caption>Closed-loop 3D slung-payload transport (20 paired seeds × 4 regimes = 80 trials per method)</caption>
+        <thead>
+          <tr>
+            <th scope="col">Method</th>
+            <th scope="col">Heavy</th>
+            <th scope="col">High-Gain</th>
+            <th scope="col">Payload Drop</th>
+            <th scope="col">2× Noise Shift</th>
+            <th scope="col">Aggregate</th>
+            <th scope="col">Mean Error</th>
+            <th scope="col">Spill Viol.</th>
+          </tr>
+        </thead>
+        <tbody>
+          <!--TABLE_ROWS-->
+        </tbody>
+      </table>
+      <p class="fnote">Precision landing requires &lt;2.0 cm terminal payload error, &lt;4.0 cm/s settling speed over the final 15 steps, and peak cable tilt strictly below the 40° anti-spill envelope throughout the 9.0 s episode (disjoint test seeds 2000–2019; showcase renders use disclosed development seed 1502).</p>
+    </div>
+  </div>
+</section>
+
+<section class="sec clip" id="abstract">
+  <div class="wrap"><h2 class="hl-head rv">Why it works.</h2></div>
+  <div class="track mtrack" id="wTrack">
+    <article class="wtile w">
+      <h3 class="k">Exact posteriors &amp; interval calibration</h3>
+      <span class="v">3.8–7.2×</span>
+      <p><b>lower Frobenius parameter error</b> than endpoint mean field, while linear response restores <b>94–98% empirical coverage</b> from 40–61% raw VMP undercoverage.</p>
+      <div class="wtile-fig">
+        <div class="inner">
+          <img src="assets/foundations_calibration.svg" alt="Three-panel verification: exact 1D numerical quadrature overlay, multivariate matrix error reduction, and 95% linear-response interval coverage.">
+        </div>
+      </div>
+    </article>
+    <article class="wtile">
+      <h3 class="k">Multi-step rollout forecasting</h3>
+      <span class="v">H = 1..25</span>
+      <p><b>calibrated predictive moments</b> up to 1.0 s ahead via the state–parameter interaction contraction <i>Q</i>(<i>V<sub>x</sub></i>, <i>V<sub>θ</sub></i>).</p>
+      <div class="wtile-fig">
+        <div class="inner">
+          <img src="assets/gantry_results.svg" alt="Closed-loop success rates, multi-step configuration RMSE, and 95% predictive interval coverage across rollout horizons 1 to 25.">
+        </div>
+      </div>
+    </article>
+    <article class="wtile">
+      <h3 class="k">Formal verification in Lean 4</h3>
+      <span class="v">0 sorry</span>
+      <p><b>27 machine-checked theorems</b> in <code>lean/CTransition.lean</code> verifying contraction PSD, inversion-free Schur closure, the Kronecker factorization gap, exact Schur recovery, and epistemic caution.</p>
+      <div class="wtile-fig">
+        <div class="inner">
+          <img src="assets/factor_graph_architecture.svg" alt="Monochrome Forney-style factor graph corresponding to the Lean 4 formalization.">
+        </div>
+      </div>
+    </article>
+  </div>
+  <div class="wrap arrows" data-for="wTrack">
+    <button class="arrow" type="button" data-dir="-1" aria-label="Previous"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <button class="arrow" type="button" data-dir="1" aria-label="Next"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+  </div>
+</section>
+
+<section class="sec" id="code">
+  <div class="wrap">
+    <h2 class="hl-head rv">Questions? Answers.</h2>
+    <div class="faq-top">
+      <button class="faq-all" id="faqAll" type="button" aria-expanded="false">Expand all <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 3.5L5 7l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    </div>
+    <div class="faq" id="faqList">
+      <details>
+        <summary>Why does endpoint mean field bias learned dynamics even when state means match?<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7l7 7 7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+        <div class="ans">
+          <p>Proposition 2 proves that for fixed parameters, converged endpoint mean-field updates <i>q</i>(<i>y</i>)<i>q</i>(<i>x</i>) solve the <b>exact same linear mean equations</b> as the joint structured belief <i>q</i>(<i>y, x</i>). However, the upward parameter message depends on expected second moments E[<i>x x</i><sup>⊤</sup>] and E[<i>y x</i><sup>⊤</sup>].</p>
+          <p>Discarding the cross-time covariance <i>V<sub>yx</sub></i><sup>S</sup> while shrinking regressor variance to <i>V<sub>x</sub></i><sup>MF</sup> ≼ <i>V<sub>x</sub></i><sup>S</sup> induces classical <b>errors-in-variables attenuation</b> in every subsequent parameter update.</p>
+        </div>
+      </details>
+      <details>
+        <summary>Why do raw VMP parameter intervals undercover, and what does linear response recover?<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7l7 7 7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+        <div class="ans">
+          <p>Factorizing <i>q</i>(<i>y, x</i>)<i>q</i>(<i>θ</i>) computes parameter precision as if the inferred latent state moments were directly observed complete data. When states are noisy, raw conditional covariance <i>V<sub>c</sub></i> omits the missing-information coupling between states and parameters.</p>
+          <p>Differentiating the variational fixed point gives <b><i>V</i><sub>LR</sub> = (<i>I</i> − <i>J</i>)<sup>−1</sup><i>V<sub>c</sub></i></b> (Proposition 3), which we prove in Lean 4 recovers the exact Schur-complement marginal posterior covariance on block-Gaussian systems and raises empirical 95% coverage from 40–61% to 94–98%.</p>
+        </div>
+      </details>
+      <details>
+        <summary>How does epistemic caution remain well-posed as process noise vanishes?<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7l7 7 7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+        <div class="ans">
+          <p>Contracting parameter variance against raw single-step process precision Σ<sub><i>t</i></sub><sup>−1</sup> diverges in the deterministic-plant limit Σ<sub><i>t</i></sub> → 0. Instead, Proposition 4 takes the variational expectation over <i>q</i>(<i>θ</i>) of the <b>value-convolved backward dynamic energy</b> with precision Ω<sub><i>t</i></sub> = (Σ<sub><i>t</i></sub> + <i>V</i><sub><i>t</i>+1</sub><sup>←</sup>)<sup>−1</sup>.</p>
+          <p>Whenever cost-to-go covariance <i>V</i><sub><i>t</i>+1</sub><sup>←</sup> ≻ 0, Ω<sub><i>t</i></sub> stays finite and induces positive-semidefinite action curvature <i>U<sub>uu,t</sub></i>(Ω<sub><i>t</i></sub>, <i>V<sub>θ</sub></i>) ⪰ 0 that tempers aggressive commands while <i>θ</i> is uncertain and vanishes continuously as <i>V<sub>θ</sub></i> → 0.</p>
+        </div>
+      </details>
+      <details>
+        <summary>How do I compile the Lean 4 proofs and reproduce the MuJoCo 4.2 benchmark?<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7l7 7 7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+        <div class="ans">
+          <p>The core calculus is implemented in dependency-light pure NumPy (<code>ctransition/</code>), the formal proofs compile with zero external Lean packages via <code>make lean</code> (<code>lake --dir lean build</code>), and the full test suite, PDFs, and website verify end-to-end via <code>make check</code>.</p>
+          <p>Running <code>make reproduce</code> regenerates all foundational quadrature CSVs, all 560 MuJoCo 4.2 closed-loop gantry episodes, 800 multi-step forecasts, seamless white-cyclorama 3D renders, and vector figures from fixed seeds.</p>
+        </div>
+      </details>
+    </div>
+  </div>
+</section>
+
+<section class="sec band paper" id="bibtex">
+  <div class="wrap" id="cite">
+    <p class="eyebrow rv">Preprint · 2026</p>
+    <h2 class="rv">Structured Variational Message Passing for Online Identification and Uncertainty‑Aware Control</h2>
+    <p class="authors rv"><span>Albert Podusenko</span><span>Thijs van de Laar</span></p>
+    <div class="btns rv">
+      <a class="btn solid" href="paper.pdf">Paper (PDF)</a>
+      <a class="btn" href="supplement.pdf">Derivations (PDF)</a>
+      <a class="btn" href="https://github.com/albertpod/ctransition">Code &amp; Lean 4</a>
+    </div>
+    <div class="bib rv">
+      <div class="bib-head"><span>BibTeX</span><button class="copybtn" id="bibCopy" type="button">Copy</button></div>
+<pre id="bibText">@article{podusenko2026structured,
+  title   = {Structured Variational Message Passing for Online Identification
+             and Uncertainty-Aware Control},
+  author  = {Podusenko, Albert and van de Laar, Thijs},
+  journal = {arXiv preprint},
+  year    = {2026}
+}</pre>
+    </div>
+  </div>
+</section>
+
+</main>
+</body>
+</html>
