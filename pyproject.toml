@@ -37,6 +37,7 @@ dependencies = [
 [project.urls]
 Homepage = "https://albertpod.github.io/variational-dynamics/"
 Repository = "https://github.com/albertpod/variational-dynamics"
+Paper = "https://arxiv.org/abs/2612.43065"
 
 [project.optional-dependencies]
 experiments = [

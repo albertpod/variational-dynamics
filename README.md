@@ -1,8 +1,8 @@
 # Structured Variational Message Passing for Online Identification and Uncertainty-Aware Control
 
-**Albert Podusenko and Thijs van de Laar** · *arXiv Preprint (2026)*
+**Albert Podusenko and Thijs van de Laar** · *[arXiv:2612.43065](https://arxiv.org/abs/2612.43065)*
 
-**[Project Website](https://albertpod.github.io/variational-dynamics/) · [arXiv Preprint (PDF)](paper/main.pdf) · [Companion Derivations (PDF)](supplement/derivations.pdf) · [Lean 4 Proofs](lean/CTransition.lean)**
+**[arXiv](https://arxiv.org/abs/2612.43065) · [Project Website](https://albertpod.github.io/variational-dynamics/) · [Paper (PDF)](paper/main.pdf) · [Companion Derivations (PDF)](supplement/derivations.pdf) · [Lean 4 Proofs](lean/CTransition.lean)**
 
 This repository provides:
 1. **`ctransition/`** — a self-contained, pure-NumPy implementation of multivariate structured variational message passing (VMP) for continuous dynamical transition factors $f(y, x, \theta, W) = \mathcal{N}(y \mid K(\theta)x, W^{-1})$, including audited linear-response covariance calibration, recursive two-level node composition, companion-noise-free $\mathrm{VAR}(p)$ transitions, and value-convolved uncertainty-aware backward control messages;
@@ -79,8 +79,8 @@ See [`docs/REPRODUCIBILITY.md`](docs/REPRODUCIBILITY.md) for environment pins an
   title   = {Structured Variational Message Passing for Online Identification
              and Uncertainty-Aware Control},
   author  = {Podusenko, Albert and van de Laar, Thijs},
-  journal = {arXiv preprint},
+  journal = {arXiv preprint arXiv:2612.43065},
   year    = {2026},
-  url     = {https://albertpod.github.io/variational-dynamics/}
+  url     = {https://arxiv.org/abs/2612.43065}
 }
 ```
