@@ -19,6 +19,8 @@ Physical system:
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from dataclasses import dataclass
 import math
 from typing import Mapping
@@ -217,19 +219,23 @@ class GantryEnvironment:
         cos_ang = np.clip(-vec[2] / max(1e-9, float(np.linalg.norm(vec))), -1.0, 1.0)
         return float(np.degrees(np.arccos(cos_ang)))
 
-    def step(self, command: np.ndarray) -> np.ndarray:
+    def step(self, command: np.ndarray, *, on_substep: Callable[[mujoco.MjData], None] | None = None) -> np.ndarray:
         if self.regime.shift_step is not None and self.step_index == self.regime.shift_step:
             if self.regime.post_payload_mass is not None:
                 self.model.body_mass[self.payload_body_id] = self.regime.post_payload_mass
             if self.regime.post_actuator_gain is not None:
                 self.model.actuator_gear[0, 0] = self.regime.post_actuator_gain
                 self.model.actuator_gear[1, 0] = self.regime.post_actuator_gain
-            mujoco.mj_setConst(self.model, self.data)
+            # mj_setConst performs reference-pose kinematics in its data argument.
+            mujoco.mj_setConst(self.model, mujoco.MjData(self.model))
+            mujoco.mj_forward(self.model, self.data)
 
         u = np.clip(np.asarray(command, dtype=np.float64), -MAX_COMMAND, MAX_COMMAND)
         self.data.ctrl[:] = u
         for _ in range(SUBSTEPS):
             mujoco.mj_step(self.model, self.data)
+            if on_substep is not None:
+                on_substep(self.data)
         mujoco.mj_forward(self.model, self.data)
         self.step_index += 1
         return self.observe()
@@ -268,7 +274,7 @@ def batch_nonlinear_dynamics(
     denom = m_c + m_p * (sa * sa)
     num_v = kappa * u - d_c * v + m_p * g * sa * ca + m_p * L * (w * w) * sa + (d_p / L) * ca * w
     acc_v = num_v / denom
-    acc_w = (-ca * acc_v - g * sa - (d_p / (m_p * L * L)) * w) / L
+    acc_w = (-ca * acc_v - g * sa - (d_p / (m_p * L)) * w) / L
 
     v_next = v + DT * acc_v
     w_next = w + DT * acc_w
@@ -285,7 +291,7 @@ def batch_nonlinear_dynamics(
 
     dw_da = (sa * acc_v - ca * dv_da - g * ca) / L
     dw_dv = (-ca * dv_dv) / L
-    dw_dw = (-ca * dv_dw - d_p / (m_p * L * L)) / L
+    dw_dw = (-ca * dv_dw - d_p / (m_p * L)) / L
     dw_du = (-ca * dv_du) / L
 
     A = np.zeros((n, 8, 8), dtype=np.float64)
@@ -340,12 +346,12 @@ def single_step_predict(state: np.ndarray, action: np.ndarray, theta: np.ndarray
     sax, cax = math.sin(ax), math.cos(ax)
     den_x = m_c + m_p * sax * sax
     av_x = (kappa * ux - d_c * vx + m_p * g * sax * cax + m_p * L * wx * wx * sax + (d_p / L) * cax * wx) / den_x
-    aw_x = (-cax * av_x - g * sax - (d_p / (m_p * L * L)) * wx) / L
+    aw_x = (-cax * av_x - g * sax - (d_p / (m_p * L)) * wx) / L
 
     say, cay = math.sin(ay), math.cos(ay)
     den_y = m_c + m_p * say * say
     av_y = (kappa * uy - d_c * vy + m_p * g * say * cay + m_p * L * wy * wy * say + (d_p / L) * cay * wy) / den_y
-    aw_y = (-cay * av_y - g * say - (d_p / (m_p * L * L)) * wy) / L
+    aw_y = (-cay * av_y - g * say - (d_p / (m_p * L)) * wy) / L
 
     vx_n = vx + DT * av_x
     vy_n = vy + DT * av_y

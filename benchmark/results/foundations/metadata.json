@@ -1,0 +1,11 @@
+{
+  "scalar_replicates": 50,
+  "vector_replicates": 20,
+  "samples": 400,
+  "vector_test_samples": 400,
+  "tolerance": 1e-11,
+  "max_iterations": 4000,
+  "max_score_discrepancy": 7.105427357601002e-15,
+  "elapsed_seconds": 14.214,
+  "max_spectral_radius": 0.960168
+}

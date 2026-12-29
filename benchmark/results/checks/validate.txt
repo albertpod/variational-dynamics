@@ -1,0 +1,7 @@
+Recompiled plant comparison: 640 x 225 control ticks, 3840 forecast records, all thresholds and labels checked
+Max abs difference for tip cm, speed cm/s, swing deg, other measured fields [0.00000000e+00 2.27373675e-13 5.86940597e-10 0.00000000e+00]
+Forecast fields, errors and covariance matrices matched exactly
+Success at 40ms but spill at 4ms 0
+Max within-tick peak difference 0.7724655202891597
+Substep crossings missed 0
+Largest vector score discrepancy 7.105427357601002e-15

@@ -28,3 +28,8 @@ lean/.lake/
 
 # Generated deliverables (built deterministically from paper/, supplement/, and site/)
 build/
+
+# Raw reruns supersede the compressed reference traces locally.
+/benchmark/results/jobs/
+/benchmark/results/checks/
+/benchmark/results/media/

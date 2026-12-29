@@ -14,7 +14,7 @@ help:
 	@echo "lean                   compile Lean 4 formalization package (lean/CTransition.lean)"
 	@echo "check                  verify core math, archived benchmarks, paper, and website"
 	@echo "reproduce-foundations  regenerate Section 4.1 exact & calibration results"
-	@echo "reproduce-gantry       regenerate Section 4.2 3D MuJoCo benchmark, forecasts, & MP4s"
+	@echo "reproduce-gantry       regenerate Section 4.2 corrected controls, forecasts and independent replay"
 	@echo "figures                rebuild vector figures and LaTeX tables from CSV results"
 	@echo "paper                  compile arXiv manuscript (paper/main.pdf)"
 	@echo "supplement             compile standalone derivations (supplement/derivations.pdf)"
@@ -40,9 +40,11 @@ reproduce-foundations:
 	$(PYTHON) experiments/foundations.py
 
 reproduce-gantry:
-	$(PYTHON) experiments/gantry/evaluate.py --workers $(WORKERS)
+	WORKERS=$(WORKERS) $(PYTHON) -m benchmark.run
+	WORKERS=$(WORKERS) $(PYTHON) -m benchmark.independent
+	PYTHON=$(PYTHON) sh benchmark/checks.sh
 
-reproduce: reproduce-foundations reproduce-gantry figures
+reproduce: reproduce-foundations reproduce-gantry
 
 figures:
 	$(PYTHON) tools/make_figures.py

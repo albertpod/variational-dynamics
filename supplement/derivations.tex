@@ -262,6 +262,10 @@ Hence \(U\succeq0\) and \(Q(S)\succeq0\), apart from floating-point error.
 
 \subsection{Predictive covariance with an uncertain input}
 
+This one-step calculation cannot in general be iterated unchanged with
+persistent parameters. The propagated state can become correlated with
+them. The corrected forecast uses a first-order joint covariance recursion.
+
 Let \(x\) be independent of \(a\), with mean \(m_x\), covariance \(V_x\), and
 second moment \(S_{xx}=V_x+m_xm_x^{\T}\).  Let the additive transition
 innovation have zero mean and covariance \(\Sigma_\epsilon\), independent of
@@ -711,6 +715,12 @@ correction for that missing information.  It is an instance of linear-response
 variational Bayes and is closely related to supplemented
 expectation--maximization (EM)
 \cite{meng1991sem,giordano2018lrvb}.
+
+The following mean-only derivation assumes a closed point map. For an
+interior solution \(w=T(w,h)\) with covariance feedback, solve
+\((I-\partial_w T)\partial_h w=\partial_h T\) for all coupled variables.
+Differentiate any relinearization inside \(T\). The corrected benchmark
+instead fixes the affine map before each local solve.
 
 Let \(M(m)\) denote one full point-parameter coordinate sweep.  Starting
 from parameter value \(m\), the sweep recomputes the structured endpoint
@@ -1162,8 +1172,9 @@ If precision varies with time, replace \(\bar\Lambda\) in each summand by
 The mean-field coefficient update is obtained by inserting
 \(S_{zx,t}=m_{z,t}m_{x,t}^{\T}\).  The structured update inserts the full
 cross moment from Eq.~\eqref{eq:varcrossmoment}.  Dropping \(V_{zx,t}\) while
-using uncertain latent lags changes the estimator and generally produces the
-usual errors-in-variables attenuation.
+using uncertain latent lags changes both the cross statistic and, under
+factorization, the lag second moment. The resulting coefficient update
+can move in either direction.
 
 \subsection{VAR innovation-precision update and energy}
 
@@ -1523,8 +1534,9 @@ Adding \((h_{z,t},U_{zz,t})\) into Eq.~\eqref{eq:controljointcanonical} gives
 \end{equation}
 Eliminating \(u_t\) via Eq.~\eqref{eq:controlobservedstateaction} then regularizes
 \(J_{uu,t}\) by \(U_{uu,t}\succeq0\) and shifts feedback through \(U_{us,t}\)
-whenever action-dependent columns of \(K(a)\) are uncertain, producing automatic
-epistemic caution without any learned policy prior or heuristic probing bonus.
+when those cross terms are nonzero. This comparison fixes the future
+message and linearization. Recomputing the future message can change
+\(\Omega_t\), and increased precision alone does not order action magnitudes.
 For a nonlinear physical transition (such as the 3D slung-payload gantry in the
 main manuscript), \(A_t\), \(B_t\), \(c_t\), and \(F_i\) are relinearized along
 a nominal rollout across a small number of damped forward--backward iterations,

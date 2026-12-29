@@ -1,0 +1,58 @@
+[
+  {
+    "regime": "fast_high_gain",
+    "method": "static_vmp",
+    "seed": 2003,
+    "ticks": 1,
+    "failure": "RuntimeError at 1: Unconverged projected VMP residual 0.00109",
+    "success": 0
+  },
+  {
+    "regime": "fast_high_gain",
+    "method": "static_vmp",
+    "seed": 2006,
+    "ticks": 1,
+    "failure": "RuntimeError at 1: Unconverged projected VMP residual 0.00272",
+    "success": 0
+  },
+  {
+    "regime": "fast_high_gain",
+    "method": "static_vmp",
+    "seed": 2007,
+    "ticks": 1,
+    "failure": "RuntimeError at 1: Unconverged projected VMP residual 0.00605",
+    "success": 0
+  },
+  {
+    "regime": "fast_high_gain",
+    "method": "static_vmp",
+    "seed": 2016,
+    "ticks": 1,
+    "failure": "RuntimeError at 1: Unconverged projected VMP residual 0.00719",
+    "success": 0
+  },
+  {
+    "regime": "severe_noise_shift",
+    "method": "mean_field_lr",
+    "seed": 2009,
+    "ticks": 31,
+    "failure": "RuntimeError at 31: Unconverged projected VMP residual 0.00171",
+    "success": 0
+  },
+  {
+    "regime": "severe_noise_shift",
+    "method": "mean_field_lr",
+    "seed": 2013,
+    "ticks": 18,
+    "failure": "RuntimeError at 18: Unconverged projected VMP residual 0.00831",
+    "success": 0
+  },
+  {
+    "regime": "severe_noise_shift",
+    "method": "mean_field_lr",
+    "seed": 2014,
+    "ticks": 18,
+    "failure": "RuntimeError at 18: Unconverged projected VMP residual 0.00829",
+    "success": 0
+  }
+]

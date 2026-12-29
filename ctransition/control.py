@@ -23,7 +23,7 @@ from typing import Sequence
 
 import numpy as np
 
-from ctransition.types import AffineMap, check_psd, inverse_spd, solve_spd, symmetrize
+from ctransition.types import AffineMap, _checked_psd, check_psd, inverse_spd, solve_spd, symmetrize
 
 
 @dataclass(frozen=True)
@@ -95,8 +95,10 @@ def expected_controlled_transition(
             f"AffineMap shape {(affine_map.output_dim, affine_map.input_dim)} "
             f"mismatches state_dim={state_dim}, action_dim={action_dim}, bias={has_constant_feature}"
         )
-    sigma = check_psd(process_covariance, name="process_covariance")
-    v_theta = check_psd(param_covariance, name="param_covariance")
+    sigma = _checked_psd(process_covariance, state_dim, name="process_covariance")
+    v_theta = _checked_psd(param_covariance, affine_map.param_dim, name="param_covariance")
+    if process_precision is not None:
+        process_precision = _checked_psd(process_precision, state_dim, "process_precision")
     k_mean = affine_map.matrix(param_mean)
 
     a = k_mean[:, :state_dim]
@@ -159,7 +161,7 @@ def backward_control_messages(
     a_targets = np.asarray(action_targets, dtype=np.float64)
     a_precs = np.asarray(action_precisions, dtype=np.float64)
     term_t = np.asarray(terminal_target, dtype=np.float64)
-    term_p = check_psd(terminal_precision, name="terminal_precision")
+    term_p = _checked_psd(terminal_precision, ds, name="terminal_precision")
 
     if (
         s_targets.shape != (horizon, ds)
@@ -176,21 +178,42 @@ def backward_control_messages(
 
     for t in range(horizon - 1, -1, -1):
         step = transitions[t]
-        future_cov = inverse_spd(future_prec, name="future backward precision")
-        future_mean = future_cov @ future_nat
-
-        pred_cov = symmetrize(step.process_covariance + future_cov)
         ab = np.concatenate([step.state_matrix, step.action_matrix], axis=1)
-        if step.param_covariance is not None and step.jacobians_z is not None:
-            omega = inverse_spd(pred_cov, name="Sigma_t + V_{t+1}")
-            u_val, h_val = _contract_control_uncertainty(omega, step.jacobians_z, step.jacobians_c, step.param_covariance)
+        if step.process_covariance.shape != (ds, ds):
+            raise ValueError("Process covariance must match state dimension")
+        try:
+            future_cov = inverse_spd(future_prec, name="future backward precision")
+            # A rounded positive final pivot can hide exact rank deficiency.
+            scale_product = np.max(np.abs(future_prec)) * np.max(np.abs(future_cov))
+            if not np.isfinite(scale_product) or scale_product * ds * np.finfo(float).eps >= 1:
+                raise np.linalg.LinAlgError("Numerically singular future precision")
+        except np.linalg.LinAlgError:
+            # Convolve an improper state potential directly in information form.
+            p = check_psd(future_prec, name="future backward precision")
+            system = np.eye(ds) + p @ step.process_covariance
+            omega = symmetrize(np.linalg.solve(system, p))
+            eta = np.linalg.solve(system, future_nat)
+            u_val, h_val = step.input_precision, step.input_natural
+            if step.param_covariance is not None and step.jacobians_z is not None:
+                u_val, h_val = _contract_control_uncertainty(
+                    omega, step.jacobians_z, step.jacobians_c, step.param_covariance
+                )
             j_mat = symmetrize(ab.T @ omega @ ab + u_val)
-            j_vec = ab.T @ (omega @ (future_mean - step.offset)) + h_val
+            j_vec = ab.T @ (eta - omega @ step.offset) + h_val
         else:
-            inv_pred_ab = solve_spd(pred_cov, ab, name="Sigma_t + V_{t+1}")
-            inv_pred_res = solve_spd(pred_cov, future_mean - step.offset, name="Sigma_t + V_{t+1}")
-            j_mat = symmetrize(ab.T @ inv_pred_ab + step.input_precision)
-            j_vec = ab.T @ inv_pred_res + step.input_natural
+            future_mean = future_cov @ future_nat
+
+            pred_cov = symmetrize(step.process_covariance + future_cov)
+            if step.param_covariance is not None and step.jacobians_z is not None:
+                omega = inverse_spd(pred_cov, name="Sigma_t + V_{t+1}")
+                u_val, h_val = _contract_control_uncertainty(omega, step.jacobians_z, step.jacobians_c, step.param_covariance)
+                j_mat = symmetrize(ab.T @ omega @ ab + u_val)
+                j_vec = ab.T @ (omega @ (future_mean - step.offset)) + h_val
+            else:
+                inv_pred_ab = solve_spd(pred_cov, ab, name="Sigma_t + V_{t+1}")
+                inv_pred_res = solve_spd(pred_cov, future_mean - step.offset, name="Sigma_t + V_{t+1}")
+                j_mat = symmetrize(ab.T @ inv_pred_ab + step.input_precision)
+                j_vec = ab.T @ inv_pred_res + step.input_natural
 
         j_mat[:ds, :ds] += s_precs[t]
         j_vec[:ds] += s_precs[t] @ s_targets[t]

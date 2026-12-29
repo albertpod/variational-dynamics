@@ -24,6 +24,7 @@ from ctransition.types import (
     GaussianInformation,
     GaussianMoments,
     WishartBelief,
+    _checked_psd,
     check_psd,
     inverse_spd,
     solve_spd,
@@ -99,8 +100,8 @@ def input_uncertainty_precision(
     affine_map: AffineMap,
 ) -> np.ndarray:
     """Compute U = sum_{i,j} W_bar_{ij} F_i V_theta F_j^T in R^{d_x x d_x} (Eq. 3a)."""
-    w_bar = check_psd(expected_precision, name="expected_precision")
-    v_theta = check_psd(param_covariance, name="param_covariance")
+    w_bar = _checked_psd(expected_precision, affine_map.output_dim, name="expected_precision")
+    v_theta = _checked_psd(param_covariance, affine_map.param_dim, name="param_covariance")
     u = np.einsum("ij,ikl,lm,jrm->kr", w_bar, affine_map.jacobians, v_theta, affine_map.jacobians)
     return symmetrize(u)
 
@@ -111,8 +112,8 @@ def output_uncertainty_covariance(
     affine_map: AffineMap,
 ) -> np.ndarray:
     """Compute Q(S_xx)_{ij} = tr(F_i^T S_xx F_j V_theta) in R^{d_y x d_y} (Eq. 3b)."""
-    s_xx = check_psd(input_second_moment, name="input_second_moment")
-    v_theta = check_psd(param_covariance, name="param_covariance")
+    s_xx = _checked_psd(input_second_moment, affine_map.input_dim, name="input_second_moment")
+    v_theta = _checked_psd(param_covariance, affine_map.param_dim, name="param_covariance")
     q = np.einsum("ikl,kr,jrs,ls->ij", affine_map.jacobians, s_xx, affine_map.jacobians, v_theta)
     return symmetrize(q)
 
@@ -156,7 +157,7 @@ def predictive_moments(
     observed_tail: np.ndarray | None = None,
 ) -> GaussianMoments:
     """Exact predictive first two moments of y = K(theta) [s; z_obs] + epsilon (Eq. 5)."""
-    sigma_eps = check_psd(process_covariance, name="process_covariance")
+    sigma_eps = _checked_psd(process_covariance, affine_map.output_dim, name="process_covariance")
     if observed_tail is not None:
         tail = np.asarray(observed_tail, dtype=np.float64)
         ds, dz = input_belief.dimension, len(tail)
@@ -182,7 +183,7 @@ def structured_forward_message(
     observed_tail: np.ndarray | None = None,
 ) -> GaussianMoments:
     """Outgoing structured forward message nu_y(y) in moment form (Eq. 7)."""
-    w_bar = check_psd(expected_precision, name="expected_precision")
+    w_bar = _checked_psd(expected_precision, affine_map.output_dim, name="expected_precision")
     a_bar, b_bar, u_ss, h_s = _split_latent_and_tail(
         param_belief, w_bar, affine_map, incoming_x.dimension, observed_tail
     )
@@ -203,16 +204,16 @@ def structured_backward_message(
     observed_tail: np.ndarray | None = None,
 ) -> GaussianInformation:
     """Outgoing structured backward message nu_s(s) in canonical form."""
-    w_bar = check_psd(expected_precision, name="expected_precision")
-    r_y = check_psd(incoming_y.precision, name="incoming_y.precision")
+    w_bar = _checked_psd(expected_precision, affine_map.output_dim, name="expected_precision")
+    r_y = _checked_psd(incoming_y.precision, affine_map.output_dim, name="incoming_y.precision")
     latent_dim = affine_map.input_dim if observed_tail is None else affine_map.input_dim - len(observed_tail)
     a_bar, b_bar, u_ss, h_s = _split_latent_and_tail(
         param_belief, w_bar, affine_map, latent_dim, observed_tail
     )
     b_mat = symmetrize(r_y + w_bar)
     b_inv_w = solve_spd(b_mat, w_bar, name="R_y + W_bar")
-    t_y = symmetrize(w_bar - w_bar @ b_inv_w)
-    natural_s = (h_s - a_bar.T @ (w_bar @ b_bar)) + a_bar.T @ (b_inv_w.T @ (incoming_y.natural + w_bar @ b_bar))
+    t_y = symmetrize(r_y @ b_inv_w)
+    natural_s = h_s + a_bar.T @ (b_inv_w.T @ incoming_y.natural - t_y @ b_bar)
     precision_s = symmetrize(u_ss + a_bar.T @ t_y @ a_bar)
     return GaussianInformation(natural=natural_s, precision=precision_s)
 
@@ -229,7 +230,7 @@ def structured_pair_belief(
     """Compute exact joint structured belief q(y, s) (lifted to full x=[s; z_obs] if observed_tail given)."""
     dy = affine_map.output_dim
     ds = incoming_x.dimension
-    w_bar = check_psd(expected_precision, name="expected_precision")
+    w_bar = _checked_psd(expected_precision, affine_map.output_dim, name="expected_precision")
     a_bar, b_bar, u_ss, h_s = _split_latent_and_tail(
         param_belief, w_bar, affine_map, ds, observed_tail
     )
@@ -265,7 +266,7 @@ def mean_field_pair_belief(
     """Converged endpoint mean-field fixed point q(y) q(s) at fixed q(theta), q(W)."""
     dy = affine_map.output_dim
     ds = incoming_x.dimension
-    w_bar = check_psd(expected_precision, name="expected_precision")
+    w_bar = _checked_psd(expected_precision, affine_map.output_dim, name="expected_precision")
     a_bar, b_bar, u_ss, h_s = _split_latent_and_tail(
         param_belief, w_bar, affine_map, ds, observed_tail
     )
@@ -294,7 +295,7 @@ def mean_field_messages(
     affine_map: AffineMap,
 ) -> tuple[GaussianInformation, GaussianInformation]:
     """Local VMP outgoing messages (nu_y, nu_x) under q(y) q(x) q(theta) q(W)."""
-    w_bar = check_psd(expected_precision, name="expected_precision")
+    w_bar = _checked_psd(expected_precision, affine_map.output_dim, name="expected_precision")
     a_bar = affine_map.matrix(param_belief.mean)
     u = input_uncertainty_precision(w_bar, param_belief.covariance, affine_map)
     nu_y = GaussianInformation(natural=w_bar @ (a_bar @ belief_x.mean), precision=w_bar)
@@ -311,7 +312,7 @@ def parameter_message(
     affine_map: AffineMap,
 ) -> GaussianInformation:
     """Outgoing Gaussian parameter message nu_theta(theta) = N_xi(theta | eta_theta, R_theta) (Eq. 9)."""
-    w_bar = check_psd(expected_precision, name="expected_precision")
+    w_bar = _checked_psd(expected_precision, affine_map.output_dim, name="expected_precision")
     s_xx = endpoints.s_xx
     s_xy = endpoints.s_xy
     f = affine_map.jacobians
@@ -326,7 +327,7 @@ def reshape_parameter_message(
     expected_precision: np.ndarray,
 ) -> GaussianInformation:
     """Closed-form Kronecker parameter message for K(theta) = mat(theta) (Eq. 14)."""
-    w_bar = check_psd(expected_precision, name="expected_precision")
+    w_bar = _checked_psd(expected_precision, len(endpoints.mean_y), name="expected_precision")
     natural = np.reshape(w_bar @ endpoints.s_yx, (-1,), order="F")
     precision = np.kron(endpoints.s_xx, w_bar)
     return GaussianInformation(natural=natural, precision=symmetrize(precision))
@@ -344,7 +345,7 @@ def factorization_gap(
         and np.allclose(structured.mean_y, mean_field.mean_y, rtol=1e-9, atol=1e-10)
     ):
         raise ValueError("Proposition 2 requires converged mean-field and structured means to match")
-    w_bar = check_psd(expected_precision, name="expected_precision")
+    w_bar = _checked_psd(expected_precision, affine_map.output_dim, name="expected_precision")
     delta_vx = structured.cov_xx - mean_field.cov_xx
     f = affine_map.jacobians
     delta_r = np.einsum("ij,ipk,pq,jql->kl", w_bar, f, delta_vx, f)
@@ -361,9 +362,11 @@ def expected_residual_matrix(
     """Expected residual outer product D = E[(y - K(theta)x)(y - K(theta)x)^T] (Eq. 10)."""
     a_bar = affine_map.matrix(param_belief.mean)
     s_xx = endpoints.s_xx
-    s_yx = endpoints.s_yx
+    residual = endpoints.mean_y - a_bar @ endpoints.mean_x
+    cross = endpoints.cov_yx @ a_bar.T
     q_sxx = output_uncertainty_covariance(s_xx, param_belief.covariance, affine_map)
-    d = endpoints.s_yy - s_yx @ a_bar.T - a_bar @ s_yx.T + a_bar @ s_xx @ a_bar.T + q_sxx
+    d = (endpoints.cov_yy - cross - cross.T + a_bar @ endpoints.cov_xx @ a_bar.T
+         + np.outer(residual, residual) + q_sxx)
     return check_psd(symmetrize(d), name="expected residual matrix D", rtol=1e-8)
 
 

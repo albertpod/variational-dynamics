@@ -72,12 +72,13 @@ def hierarchical_online_step(
 ) -> HierarchicalStepResult:
     """Execute one online variational message-passing step of a two-level hierarchy.
 
-    When `linear_response=True`, converges the local variational fixed point
-    with parameter uncertainty active in `U(W, V_theta)` and then applies the
-    linear-response missing-information correction `V_{LR,t} = (I - J_t)^{-1} V_{c,t}`
-    at the converged local affine factor (Proposition 3), together with total-covariance
-    state marginal propagation `V_{y,t}^{LR} = V_{y|theta} + (dm_y/dm_theta) V_{LR,t} (dm_y/dm_theta)^T`.
+    Raw mode uses the requested sweep count. LR mode treats it as a
+    minimum and solves to stationarity before differentiating the full
+    mean/covariance map, including relinearization. This dense reference
+    implementation is intended for small problems. Invalid responses raise.
     """
+    if sweeps < 1 or not np.isfinite(fd_step) or fd_step <= 0:
+        raise ValueError("positive sweeps and finite fd_step required")
     if not (0.0 < damping <= 1.0):
         raise ValueError("damping must lie in (0, 1]")
 
@@ -94,7 +95,7 @@ def hierarchical_online_step(
     last_msg = GaussianInformation.uninformative(current_param.dimension)
     last_pair: EndpointBeliefs | None = None
 
-    for _ in range(sweeps):
+    for iteration in range(max(sweeps, 10000) if linear_response else sweeps):
         lower_map: AffineMap = lower_map_fn(current_param.mean)
         last_pair = pair_fn(
             incoming_x=incoming_x,
@@ -106,6 +107,20 @@ def hierarchical_online_step(
         )
         last_msg = parameter_message(last_pair, lower_precision, lower_map)
         target_info = upper_info + last_msg
+        if linear_response and iteration >= sweeps:
+            target = target_info.to_moments()
+            if np.linalg.norm(target.mean - current_param.mean) < 1e-10 * max(
+                1.0, np.linalg.norm(target.mean)
+            ) and np.linalg.norm(target.covariance - current_param.covariance) < 1e-10 * np.linalg.norm(
+                target.covariance
+            ):
+                break
+            if (
+                clip_bounds is not None
+                and np.any(np.abs(target.mean - np.clip(target.mean, *clip_bounds)) > 0)
+                and np.allclose(np.clip(target.mean, *clip_bounds), current_param.mean, rtol=0, atol=1e-10)
+            ):
+                raise ValueError("Active bound precludes unconstrained response")
         curr_info = current_param.to_information()
         damped_info = GaussianInformation(
             natural=(1.0 - damping) * curr_info.natural + damping * target_info.natural,
@@ -139,52 +154,60 @@ def hierarchical_online_step(
             lower_parameter_message=last_msg,
         )
 
-    # Proposition 3: evaluate the VMP coordinate-ascent Jacobian J_t at the fixed affine surrogate
-    dth = current_param.dimension
-    dy = incoming_y.dimension
-    m_star = current_param.mean
-    v_state_unc = current_param.covariance
-    v_c = (upper_info + last_msg).to_moments().covariance
-    j_mat = np.zeros((dth, dth), dtype=np.float64)
-    dmy = np.zeros((dy, dth), dtype=np.float64)
+    target = (upper_info + last_msg).to_moments()
+    if np.linalg.norm(target.mean - current_param.mean) >= 1e-9 * max(
+        1.0, np.linalg.norm(target.mean)
+    ) or np.linalg.norm(target.covariance - current_param.covariance) >= 1e-9 * np.linalg.norm(target.covariance):
+        raise ValueError("Full mean/covariance map failed to converge")
+    if clip_bounds is not None and np.any(
+        (current_param.mean <= clip_bounds[0]) | (current_param.mean >= clip_bounds[1])
+    ):
+        raise ValueError("Active bound precludes unconstrained response")
+    d, dy, dx = current_param.dimension, incoming_y.dimension, incoming_x.dimension
+    tri = np.tril_indices(d)
+    z = np.r_[current_param.mean, current_param.covariance[tri]]
+    n = z.size
 
-    def fixed_factor_sweep(m_th: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        p_bel = GaussianMoments(m_th, v_state_unc)
-        pr = pair_fn(
-            incoming_x=incoming_x,
-            incoming_y=incoming_y,
-            param_belief=p_bel,
-            expected_precision=lower_precision,
-            affine_map=fixed_map,
-            observed_tail=observed_tail,
-        )
-        msg = parameter_message(pr, lower_precision, fixed_map)
-        post = (upper_info + msg).to_moments()
-        return post.mean, pr.mean_y
+    def sweep(point: np.ndarray, h: np.ndarray) -> np.ndarray:
+        V = np.empty((d, d))
+        V[tri] = V.T[tri] = point[d:]
+        p = GaussianMoments(point[:d], V)
+        aff = lower_map_fn(p.mean)
+        y = GaussianInformation(incoming_y.natural + h[:dy], incoming_y.precision)
+        x = GaussianInformation(incoming_x.natural + h[dy:], incoming_x.precision)
+        pair = pair_fn(x, y, p, lower_precision, aff, observed_tail=observed_tail)
+        post = (upper_info + parameter_message(pair, lower_precision, aff)).to_moments()
+        return np.r_[post.mean, post.covariance[tri], pair.mean_y, pair.mean_x[:dx]]
 
-    eps = fd_step * (1.0 + np.abs(m_star))
-    for k in range(dth):
-        ek = np.zeros(dth, dtype=np.float64)
-        ek[k] = eps[k]
-        mp, yp = fixed_factor_sweep(m_star + ek)
-        mm, ym = fixed_factor_sweep(m_star - ek)
-        j_mat[:, k] = (mp - mm) / (2.0 * eps[k])
-        dmy[:, k] = (yp - ym) / (2.0 * eps[k])
-
-    v_lr = symmetrize(np.linalg.solve(np.eye(dth, dtype=np.float64) - j_mat, v_c))
-    eigs, vecs = np.linalg.eigh(v_lr)
-    v_lr = symmetrize((vecs * np.maximum(eigs, 1e-8)) @ vecs.T)
-    v_y_lr = symmetrize(last_pair.cov_yy + dmy @ v_lr @ dmy.T)
-    cal_pair = EndpointBeliefs(
-        mean_y=last_pair.mean_y,
-        mean_x=last_pair.mean_x,
-        cov_yy=v_y_lr,
-        cov_xx=last_pair.cov_xx,
-        cov_yx=last_pair.cov_yx,
+    # Central differences with covariance steps kept inside the positive cone.
+    h0 = np.zeros(dx + dy)
+    steps = fd_step * (1 + abs(z))
+    for j, (a, b) in enumerate(zip(*tri)):
+        steps[d + j] = min(steps[d + j], 0.1 * np.linalg.eigvalsh(current_param.covariance)[0])
+    directions = np.diag(steps)
+    F = np.column_stack([(sweep(z + v, h0) - sweep(z - v, h0)) / (2 * h) for v, h in zip(directions, steps)])
+    J = F[:n]
+    if not np.isfinite(F).all() or max(abs(np.linalg.eigvals(J))) >= 1:
+        raise ValueError("Unstable joint fixed point")
+    H = np.column_stack([(sweep(z, h) - sweep(z, -h)) / (2 * fd_step) for h in np.eye(dx + dy) * fd_step])
+    rhs = np.zeros((n, d + dy + dx))
+    rhs[:d, :d] = target.covariance
+    rhs[:, d:] = H[:n]
+    dz = np.linalg.solve(np.eye(n) - J, rhs)
+    response = np.vstack([dz[:d], F[n:] @ dz])
+    response[d:, d:] += H[n:]
+    if not np.isfinite(response).all() or np.linalg.norm(response - response.T) > 1e-4 * np.linalg.norm(response):
+        raise ValueError("Invalid or asymmetric joint response")
+    response = symmetrize(response)
+    if np.linalg.eigvalsh(response).min() <= 0:
+        raise ValueError("Nonpositive joint response")
+    pair = EndpointBeliefs(
+        last_pair.mean_y,
+        last_pair.mean_x[:dx],
+        response[d : d + dy, d : d + dy],
+        response[d + dy :, d + dy :],
+        response[d : d + dy, d + dy :],
     )
-    return HierarchicalStepResult(
-        state_pair=cal_pair,
-        parameter_belief=GaussianMoments(m_star.copy(), v_lr),
-        upper_forward_message=upper_fwd,
-        lower_parameter_message=last_msg,
-    )
+    if observed_tail is not None:
+        pair = pair.with_deterministic_tail(observed_tail)
+    return HierarchicalStepResult(pair, GaussianMoments(current_param.mean, response[:d, :d]), upper_fwd, last_msg)

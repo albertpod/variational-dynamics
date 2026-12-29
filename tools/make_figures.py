@@ -6,7 +6,7 @@ so equations and axis labels match the 10 pt LaTeX manuscript without optical
 rescaling distortion:
   - paper/figures/factor_graph_architecture.{pdf,svg}
   - paper/figures/foundations_calibration.{pdf,svg}
-  - paper/figures/gantry_strip.pdf
+  - gantry_strip.pdf remains unchanged to keep historical frames aligned with telemetry.
   - paper/figures/gantry_results.{pdf,svg}
   - paper/tables/gantry_results.tex
 """
@@ -343,7 +343,7 @@ def make_foundations_figure() -> None:
 
     for m_key, col, ls, lw, lbl in (
         ("mean_field", C_MF, "-", 1.65, "Endpoint mean field"),
-        ("structured_lr", C_OURS, "-", 1.75, "Structured VMP (Ours)"),
+        ("structured_lr", C_OURS, "-", 1.75, "Structured point map"),
         ("exact", C_EXACT, "--", 1.15, "Exact quadrature"),
     ):
         means, los, his = [], [], []
@@ -397,16 +397,7 @@ def make_foundations_figure() -> None:
                 zorder=3,
             )
 
-    # Direct gap annotation in completely open white region above tau_x in {1, 2}
-    ax_a.annotate(
-        "overlays exact\n" + r"($\leq 2.1\times 10^{-4}$)",
-        xy=(1.0, 0.034),
-        xytext=(0.22, 0.078),
-        fontsize=6.8,
-        color=C_OURS,
-        arrowprops={"arrowstyle": "->", "color": C_OURS, "lw": 0.7, "shrinkA": 2, "shrinkB": 3},
-    )
-    ax_a.set_title("Exact posterior vs. factorization")
+    ax_a.set_title("Historical scalar estimates")
     ax_a.set_xticks(xs)
     ax_a.set_xticklabels([str(int(p)) for p in precs])
     ax_a.set_xlabel(r"Input sensor precision $\tau_x$")
@@ -589,14 +580,10 @@ def _render_tight_gantry_keyframes() -> tuple[list[np.ndarray], list[float]]:
 
 def make_gantry_hero_figure() -> None:
     """Build two-tier Figure 3: four 3D keyframes and synchronized posterior/error traces."""
-    tele = json.loads((GANTRY_DIR / "media/telemetry_traces.json").read_text())["adaptation"]
+    tele = json.loads((ROOT / "benchmark/results/media/telemetry_traces.json").read_text())["adaptation"]
     crops, key_times = _render_tight_gantry_keyframes()
 
     # Clean up legacy raster gantry_strip.png if present
-    old_png = FIGURES_DIR / "gantry_strip.png"
-    if old_png.exists():
-        old_png.unlink()
-
     fig = plt.figure(figsize=(6.8, 3.92))
     gs = gridspec.GridSpec(
         2,
@@ -731,7 +718,8 @@ def make_gantry_hero_figure() -> None:
         columnspacing=0.95,
     )
 
-    save_both(fig, "gantry_strip", also_svg=False)
+    fig.savefig(ROOT / "benchmark/results/media/gantry_strip.pdf", bbox_inches="tight", pad_inches=0.04, dpi=350)
+    plt.close(fig)
 
 
 # ==============================================================================
@@ -797,8 +785,8 @@ def make_gantry_figures_and_table() -> None:
     ax_a.set_xlim(0.0, 154.0)
     ax_a.set_xticks([0, 25, 50, 75, 100])
     ax_a.set_xticklabels(["0%", "25%", "50%", "75%", "100%"])
-    ax_a.set_xlabel("Precision landing & safety rate")
-    ax_a.set_title("Closed-loop success (80 trials)")
+    ax_a.set_xlabel("Landing rate")
+    ax_a.set_title("Historical landings (80 trials)")
 
     # -------- Panels b & c: Multi-Step Rollout RMSE & 95% Interval Coverage --------
     horizons = [1, 5, 10, 25]
@@ -845,22 +833,14 @@ def make_gantry_figures_and_table() -> None:
         handles.append(ln)
         labels.append(lbl)
 
-    ax_b.annotate(
-        r"2.2–5.9$\times$ lower RMSE",
-        xy=(1.85, 0.020),
-        xytext=(0.12, 0.047),
-        fontsize=6.8,
-        color=C_OURS,
-        arrowprops={"arrowstyle": "->", "color": C_OURS, "lw": 0.7, "shrinkA": 2, "shrinkB": 3},
-    )
-    ax_b.set_title("Multi-step rollout RMSE")
+    ax_b.set_title("Recorded-action replay")
     ax_b.set_xticks(xh)
     ax_b.set_xticklabels([str(h) for h in horizons])
     ax_b.set_xlabel(r"Horizon $H$ (steps, $\Delta t = 0.04\,\mathrm{s}$)")
-    ax_b.set_ylabel("Configuration RMSE (m, rad)")
+    ax_b.set_ylabel("Mean configuration RMSE (m, rad)")
     ax_b.set_ylim(0.0, 0.076)
 
-    ax_c.set_title("Rollout 95% interval coverage")
+    ax_c.set_title("Historical 95% coverage")
     ax_c.set_xticks(xh)
     ax_c.set_xticklabels([str(h) for h in horizons])
     ax_c.set_xlabel(r"Horizon $H$ (steps)")
@@ -920,9 +900,8 @@ def main() -> None:
     make_architecture_figure()
     make_foundations_figure()
     if (GANTRY_DIR / "episodes.csv").exists():
-        make_gantry_hero_figure()
         make_gantry_figures_and_table()
-        print("Built Computer Modern vector figures (Figures 1-4) and gantry_results.tex.")
+        print("Built Computer Modern vector figures (Figures 1, 2 and 4, historical data) and gantry_results.tex.")
     else:
         print("Built Figures 1-2 (gantry results pending).")
 

@@ -142,10 +142,6 @@ class JointEKFEstimator:
         self.cov = np.zeros((11, 11), dtype=np.float64)
         self.cov[:8, :8] = self.obs_cov.copy()
         self.cov[8:, 8:] = PRIOR_THETA_COV.copy()
-        self.q_joint = np.zeros((11, 11), dtype=np.float64)
-        self.q_joint[:8, :8] = PROCESS_COVARIANCE
-        self.q_joint[8:, 8:] = PARAMETER_RW_COV
-
     def current(self) -> EstimatorState:
         return EstimatorState(
             state_belief=GaussianMoments(self.mean[:8].copy(), symmetrize(self.cov[:8, :8])),
@@ -170,7 +166,10 @@ class JointEKFEstimator:
         f_joint[:8, 8:] = g_th
 
         pred_mean = np.concatenate([f0, th_hat])
-        pred_cov = symmetrize(f_joint @ self.cov @ f_joint.T + self.q_joint)
+        prior = self.cov.copy()
+        prior[8:, 8:] += PARAMETER_RW_COV
+        pred_cov = symmetrize(f_joint @ prior @ f_joint.T)
+        pred_cov[:8, :8] += PROCESS_COVARIANCE
 
         s_innov = pred_cov[:8, :8] + self.obs_cov
         gain = np.linalg.solve(symmetrize(s_innov), pred_cov[:8, :]).T
@@ -182,8 +181,8 @@ class JointEKFEstimator:
         imkh[:, :8] -= gain
         self.cov = symmetrize(imkh @ pred_cov @ imkh.T + gain @ self.obs_cov @ gain.T)
         eig_min = float(np.linalg.eigvalsh(self.cov).min())
-        if eig_min < 1e-9:
-            self.cov = symmetrize(self.cov + (1e-8 - eig_min) * np.eye(11, dtype=np.float64))
+        if eig_min <= 0:
+            raise FloatingPointError("non-positive EKF covariance")
         if not np.isfinite(self.mean).all():
-            self.mean = np.nan_to_num(self.mean, nan=0.0, posinf=2.0, neginf=-2.0)
+            raise FloatingPointError('nonfinite EKF state')
         return self.current()

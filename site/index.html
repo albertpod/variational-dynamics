@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Variational Dynamics — Structured Variational Message Passing</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<meta name="description" content="Structured variational message passing for online identification, linear-response uncertainty calibration, and epistemic closed-loop control, machine-checked in Lean 4.">
+<meta name="description" content="Structured variational message passing for online identification, linear-response uncertainty calibration, and epistemic closed-loop control, with selected identities in Lean 4.">
 <link rel="stylesheet" href="styles.css">
 <script>document.documentElement.classList.add("js")</script>
 <script src="telemetry_data.js" defer></script>
@@ -40,7 +40,7 @@
   <div class="wrap">
     <p class="eyebrow rv">Structured Variational Message Passing</p>
     <h1 class="hx rv">Online identification. <br>Closed-loop caution.</h1>
-    <p class="hero-sub rv">One four-port factor node for state filtering, non-stationary parameter learning, and uncertainty-aware control — formally verified in Lean 4.</p>
+    <p class="hero-sub rv">One four-port factor node for state filtering, non-stationary parameter learning, and uncertainty-aware control — selected identities verified in Lean 4.</p>
   </div>
   <div class="wrap-mid hero-stage">
     <div class="ph media rv" id="heroMedia">
@@ -52,7 +52,7 @@
       </button>
     </div>
     <div class="buy">
-      <p><!--STAT_SUCC_OURS--> closed-loop precision · <!--STAT_ERR_OURS--> cm mean error.<span>560 MuJoCo 4.2 episodes · 27 Lean 4 theorems (0 sorry).</span></p>
+      <p>Revised benchmark · Structured LR and joint EKF each landed 80/80.<span>All videos and plots show the historical experiment.</span></p>
       <a class="cta" href="https://arxiv.org/abs/2612.43065">arXiv</a>
     </div>
   </div>
@@ -65,7 +65,7 @@
   </div>
   <div class="track hl-track" id="hlTrack">
     <article class="hcard" aria-roledescription="slide" aria-label="1 of 3" data-dwell="6.5">
-      <h3>Unannounced 2.15 → 0.38 kg payload drop.<br>Re-identified online in closed loop.</h3>
+      <h3>Historical payload release.<br>The original simulation could reset the pose.</h3>
       <div class="ph media">
         <video class="hlv fit" loop muted playsinline preload="metadata" disablepictureinpicture aria-label="Composed two-level structured VMP adapting online to an unannounced mid-flight payload drop.">
           <source src="assets/regime_drop.mp4" type="video/mp4">
@@ -73,15 +73,15 @@
       </div>
     </article>
     <article class="hcard" aria-roledescription="slide" aria-label="2 of 3" data-dwell="6.5">
-      <h3>Endpoint mean field collapses to <!--STAT_PCT_MF-->.<br>Structured VMP achieves <!--STAT_PCT_OURS-->.</h3>
+      <h3>Revised landings with LR.<br>Mean field and structured VMP both reached 80/80.</h3>
       <div class="ph media">
-        <video class="hlv fit" loop muted playsinline preload="metadata" disablepictureinpicture aria-label="Endpoint mean-field factorization loses cross-time covariance and misses the landing pad.">
+        <video class="hlv fit" loop muted playsinline preload="metadata" disablepictureinpicture aria-label="Historical mean-field trajectory.">
           <source src="assets/cmp_drop_mf.mp4" type="video/mp4">
         </video>
       </div>
     </article>
     <article class="hcard" aria-roledescription="slide" aria-label="3 of 3" data-dwell="6.5">
-      <h3>40–61% raw VMP parameter coverage.<br>94–98% after linear-response calibration.</h3>
+      <h3>Revised vector marginal coverage.<br>50.90% raw, 95.84% with point-map LR.</h3>
       <div class="ph media">
         <img class="fit" src="assets/foundations_calibration.svg" alt="Foundational verification against exact numerical quadrature and 95% linear-response interval calibration.">
       </div>
@@ -136,7 +136,7 @@
       <p class="bs-r" role="rowheader"><b>Proposition 4</b><span>Value-convolved caution</span></p>
       <div class="bs-body" role="cell">
         <div class="bs-eq">[[$$ J_{uu,t}^{\mathrm{unc}} - J_{uu,t}^{\mathrm{CE}} = U_{uu,t}(\Omega_t, V_\theta) \succeq 0, \qquad \Omega_t = (\Sigma_t + V_{t+1}^{\leftarrow})^{-1} $$]]</div>
-        <p class="bs-desc">Contracting parameter covariance [[$V_\theta$]] against the value-convolved backward precision [[$\Omega_t$]] induces positive-semidefinite epistemic action regularization that remains finite even as process noise vanishes ([[$\Sigma_t \to 0$]]).</p>
+        <p class="bs-desc">For a fixed positive-definite future covariance, contracting parameter covariance [[$V_\theta$]] against the value-convolved backward precision [[$\Omega_t$]] induces positive-semidefinite epistemic action regularization that remains finite even as process noise vanishes ([[$\Sigma_t \to 0$]]).</p>
       </div>
     </div>
   </div>
@@ -144,7 +144,7 @@
 
 <section class="look" id="regimes">
   <div class="look-band">
-    <div class="wrap"><h2 class="hl-head rv">Take a closer look.</h2></div>
+    <div class="wrap"><h2 class="hl-head rv">Historical simulations</h2></div>
   </div>
   <div class="look-panel">
     <div class="viewer">
@@ -154,9 +154,9 @@
             <button type="button" aria-pressed="true"><span class="ic"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M5 1v8M1 5h8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span>Payload drop</button>
             <p><b>Unannounced 2.15 → 0.38 kg release at 3.0 s.</b> The two-level VMP hierarchy re-identifies payload mass online and reshapes anti-sway braking.</p>
           </div>
-          <div class="chip" data-layer="highgain" data-shift="0" data-label="High-gain cable">
+          <p>Historical simulation of a 2.15 → 0.38 kg release at 3.0 s.</p>
             <button type="button" aria-pressed="false"><span class="ic"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M5 1v8M1 5h8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span>High-gain cable</button>
-            <p><b>Short 0.22 m cable and 3.5× unknown drive gain.</b> Epistemic curvature [[$U_{uu,t}$]] tempers initial impulses before gain identification converges.</p>
+            <p>Short 0.22 m cable and 3.5× unknown drive gain.</p>
           </div>
           <div class="chip" data-layer="heavy" data-shift="0" data-label="Heavy payload">
             <button type="button" aria-pressed="false"><span class="ic"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M5 1v8M1 5h8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span>Heavy payload</button>
@@ -164,7 +164,7 @@
           </div>
           <div class="chip" data-layer="noise" data-shift="1" data-label="2× noise + shift">
             <button type="button" aria-pressed="false"><span class="ic"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M5 1v8M1 5h8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span>2× noise + shift</button>
-            <p><b>Doubled encoder &amp; MEMS noise with simultaneous mass and gain drop at 3.0 s.</b> Linear-response covariance prevents premature belief lock-in.</p>
+            <p>Doubled sensor noise with simultaneous mass and gain drop at 3.0 s.</p>
           </div>
         </div>
         <p class="vw-desc" id="vwDesc" aria-live="polite"></p>
@@ -210,8 +210,8 @@
 <section class="sec band" id="results">
   <div class="wrap-copy story-head">
     <p class="eyebrow rv">MuJoCo 4.2 Benchmark</p>
-    <h2 class="hx rv">Every mechanism. <br>Isolated.</h2>
-    <p class="lede rv">560 closed-loop episodes across four physical regimes and 20 disjoint paired test seeds, with zero offline trajectory pre-training. <b>Every estimator drives the identical physical parameterization and receding-horizon optimality factors.</b></p>
+    <h2 class="hx rv">Revised results and historical comparisons</h2>
+    <p class="lede rv">In 640 revised trials on previously examined seeds, structured LR had lower mean settling error than joint EKF (0.331 vs 0.390 cm). EKF had lower mean peak swing (13.28° vs 14.10°). The earlier 15-point landing advantage disappeared. The archive below predates corrections to pose continuity, damping and inference.</p>
   </div>
   <div class="wrap-mid">
     <div class="fcmp rv" id="videos">
@@ -241,7 +241,7 @@
         </figure>
       </div>
       <div class="fbar">
-        <p class="fcap" id="fcap" aria-live="polite"><b>Errors-in-variables attenuation mistimes anti-sway braking.</b> Retaining the joint state-pair belief lands cleanly inside the 2.0 cm target ring.</p>
+        <p class="fcap" id="fcap" aria-live="polite">Historical comparison varying endpoint dependence and LR together.</p>
         <button class="fplay" id="fplay" type="button" aria-label="Pause comparison videos">
           <svg viewBox="0 0 18 18" aria-hidden="true"><path id="fplayIcon" d="M4 2.5h3.4v13H4zM10.6 2.5H14v13h-3.4z" fill="currentColor"/></svg>
         </button>
@@ -256,7 +256,7 @@
 
     <div class="ftile rv">
       <table class="ftable">
-        <caption>Closed-loop 3D slung-payload transport (20 paired seeds × 4 regimes = 80 trials per method)</caption>
+        <caption>Historical closed-loop 3D slung-payload transport (20 paired seeds × 4 regimes = 80 trials per method)</caption>
         <thead>
           <tr>
             <th scope="col">Method</th>
@@ -273,18 +273,18 @@
           <!--TABLE_ROWS-->
         </tbody>
       </table>
-      <p class="fnote">Precision landing requires &lt;2.0 cm terminal payload error, &lt;4.0 cm/s settling speed over the final 15 steps, and peak cable tilt strictly below the 40° anti-spill envelope throughout the 9.0 s episode (disjoint test seeds 2000–2019; showcase renders use disclosed development seed 1502).</p>
+      <p class="fnote">Historical landing criteria used mean tip error below 2 cm and mean speed below 4 cm/s over the final 15 ticks, with peak tick swing at most 40°. Videos use development seed 1502. The historical mean-field comparison also changed LR calibration.</p>
     </div>
   </div>
 </section>
 
 <section class="sec clip" id="abstract">
-  <div class="wrap"><h2 class="hl-head rv">Why it works.</h2></div>
+  <div class="wrap"><h2 class="hl-head rv">Historical figures and scope</h2></div>
   <div class="track mtrack" id="wTrack">
     <article class="wtile w">
       <h3 class="k">Exact posteriors &amp; interval calibration</h3>
-      <span class="v">3.8–7.2×</span>
-      <p><b>lower Frobenius parameter error</b> than endpoint mean field, while linear response restores <b>94–98% empirical coverage</b> from 40–61% raw VMP undercoverage.</p>
+      <span class="v">Point map</span>
+      <p>The historical scalar plot compares a point estimate with quadrature. Covariance-active iteration is a separate estimator. The revised vector study evaluates fresh observation pairs.</p>
       <div class="wtile-fig">
         <div class="inner">
           <img src="assets/foundations_calibration.svg" alt="Three-panel verification: exact 1D numerical quadrature overlay, multivariate matrix error reduction, and 95% linear-response interval coverage.">
@@ -294,7 +294,7 @@
     <article class="wtile">
       <h3 class="k">Multi-step rollout forecasting</h3>
       <span class="v">H = 1..25</span>
-      <p><b>calibrated predictive moments</b> up to 1.0 s ahead via the state–parameter interaction contraction [[$Q(V_x, V_\theta)$]].</p>
+      <p>The historical plot averages mixed-unit errors using recorded feedback actions. With fixed future commands, EKF had lower average position and angle RMSE than structured LR at all four horizons.</p>
       <div class="wtile-fig">
         <div class="inner">
           <img src="assets/gantry_results.svg" alt="Closed-loop success rates, multi-step configuration RMSE, and 95% predictive interval coverage across rollout horizons 1 to 25.">
@@ -304,7 +304,7 @@
     <article class="wtile">
       <h3 class="k">Formal verification in Lean 4</h3>
       <span class="v">0 sorry</span>
-      <p><b>27 machine-checked theorems</b> in <code>lean/CTransition.lean</code> verifying contraction PSD, inversion-free Schur closure, the Kronecker factorization gap, exact Schur recovery, and epistemic caution.</p>
+      <p>Selected identities include conditional block-Gaussian Schur recovery. Companion covariance entries alone do not prove rank. The proofs provide no controller safety guarantee.</p>
       <div class="wtile-fig">
         <div class="inner">
           <img src="assets/factor_graph_architecture.svg" alt="Monochrome Forney-style factor graph corresponding to the Lean 4 formalization.">
@@ -326,31 +326,31 @@
     </div>
     <div class="faq" id="faqList">
       <details>
-        <summary>Why does endpoint mean field bias learned dynamics even when state means match?<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7l7 7 7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+        <summary>How can endpoint mean field change learned dynamics even when state means match?<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7l7 7 7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
         <div class="ans">
           <p>Proposition 2 proves that for fixed parameters, converged endpoint mean-field updates [[$q(y)\,q(x)$]] solve the <b>exact same linear mean equations</b> as the joint structured belief [[$q(y, x)$]]. However, the upward parameter message depends on expected second moments [[$\mathbb{E}[x x^\top]$]] and [[$\mathbb{E}[y x^\top]$]].</p>
-          <p>Discarding the cross-time covariance [[$V_{yx}^{\mathrm{S}}$]] while shrinking regressor variance to [[$V_x^{\mathrm{MF}} \preceq V_x^{\mathrm{S}}$]] induces classical <b>errors-in-variables attenuation</b> in every subsequent parameter update.</p>
+          <p>Discarding cross-time covariance changes the parameter message. The resulting update can move in either direction.</p>
         </div>
       </details>
       <details>
         <summary>Why do raw VMP parameter intervals undercover, and what does linear response recover?<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7l7 7 7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
         <div class="ans">
           <p>Factorizing [[$q(y, x)\,q(\theta)$]] computes parameter precision as if the inferred latent state moments were directly observed complete data. When states are noisy, raw conditional covariance [[$V_c$]] omits the missing-information coupling between states and parameters.</p>
-          <p>Differentiating the variational fixed point gives [[$V_{\mathrm{LR}} = (I - J)^{-1} V_c$]] (Proposition 3), which we prove in Lean 4 recovers the exact Schur-complement marginal posterior covariance on block-Gaussian systems and raises empirical 95% coverage from 40–61% to 94–98%.</p>
+          <p>Linear response recovers the marginal covariance under the block-Gaussian assumptions. The revised nonlinear solver uses a response policy with fallback. Empirical coverage depends on the model and forecast horizon.</p>
         </div>
       </details>
       <details>
         <summary>How does epistemic caution remain well-posed as process noise vanishes?<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7l7 7 7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
         <div class="ans">
           <p>Contracting parameter variance against raw single-step process precision [[$\Sigma_t^{-1}$]] diverges in the deterministic-plant limit [[$\Sigma_t \to 0$]]. Instead, Proposition 4 takes the variational expectation over [[$q(\theta)$]] of the <b>value-convolved backward dynamic energy</b> with precision [[$\Omega_t = (\Sigma_t + V_{t+1}^{\leftarrow})^{-1}$]].</p>
-          <p>Whenever cost-to-go covariance [[$V_{t+1}^{\leftarrow} \succ 0$]], [[$\Omega_t$]] stays finite and induces positive-semidefinite action curvature [[$U_{uu,t}(\Omega_t, V_\theta) \succeq 0$]] that tempers aggressive commands while [[$\theta$]] is uncertain and vanishes continuously as [[$V_\theta \to 0$]].</p>
+          <p>Whenever cost-to-go covariance [[$V_{t+1}^{\leftarrow} \succ 0$]], [[$\Omega_t$]] stays finite and induces positive-semidefinite action curvature [[$U_{uu,t}(\Omega_t, V_\theta) \succeq 0$]] that can affect commands while [[$\theta$]] is uncertain and vanishes continuously as [[$V_\theta \to 0$]].</p>
         </div>
       </details>
       <details>
         <summary>How do I compile the Lean 4 proofs and reproduce the MuJoCo 4.2 benchmark?<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7l7 7 7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
         <div class="ans">
-          <p>The core calculus is implemented in dependency-light pure NumPy (<code>ctransition/</code>), the formal proofs compile with zero external Lean packages via <code>make lean</code> (<code>lake --dir lean build</code>), and the full test suite, PDFs, and website verify end-to-end via <code>make check</code>.</p>
-          <p>Running <code>make reproduce</code> regenerates all foundational quadrature CSVs, all 560 MuJoCo 4.2 closed-loop gantry episodes, 800 multi-step forecasts, seamless white-cyclorama 3D renders, and vector figures from fixed seeds.</p>
+          <p>Create the environment with <code>python3.11 -m venv .venv-comparisons</code>, install build tools as described in the README, then run <code>make setup</code> and <code>make check</code>. Run <code>make lean</code> separately with Lake installed.</p>
+          <p>Run <code>make reproduce-foundations</code> for identification and <code>make reproduce-gantry</code> for both revised simulations and checks. Historical videos and CSVs remain archived.</p>
         </div>
       </details>
     </div>

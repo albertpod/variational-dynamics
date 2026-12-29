@@ -1,0 +1,2 @@
+structured True cases 6 x 2 steps x 11 directions, worst relative Frobenius error 3.916807373196012e-08
+structured False cases 6 x 2 steps x 11 directions, worst relative Frobenius error 3.9561693024753934e-08

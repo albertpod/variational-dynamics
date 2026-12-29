@@ -315,28 +315,28 @@
       rightSrc: "assets/cmp_drop_ours.mp4",
       leftCap: '<b>Endpoint Mean-Field VMP</b> · discards [[$\\mathrm{Cov}(s_t, s_{t-1})$]]',
       rightCap: "<b>Structured VMP + LR + Epistemic MPC</b> · Ours",
-      note: "<b>Errors-in-variables attenuation mistimes anti-sway braking.</b> Retaining the joint state-pair belief lands cleanly inside the 2.0 cm target ring.",
+      note: "Historical comparison varying endpoint dependence and LR together.",
     },
     static: {
       leftSrc: "assets/cmp_drop_static.mp4",
       rightSrc: "assets/cmp_drop_ours.mp4",
       leftCap: "<b>Static-Parameter VMP</b> · no upper transition node",
       rightCap: "<b>Composed Two-Level VMP</b> · Ours",
-      note: "<b>Without the upper parameter transition node, beliefs lock onto pre-drop inertia.</b> Recursive port composition re-identifies the 2.15 → 0.38 kg release online.",
+      note: "Historical payload release with static and evolving parameter models.",
     },
     ce: {
       leftSrc: "assets/cmp_fast_ce.mp4",
       rightSrc: "assets/cmp_fast_ours.mp4",
       leftCap: '<b>Certainty-Equivalent MPC</b> · sets [[$U_{zz,t} = 0$]]',
       rightCap: "<b>Epistemic Uncertainty-Aware MPC</b> · Ours",
-      note: '<b>Ignoring parameter variance commands aggressive impulses under uncertain gain.</b> Value-convolved curvature [[$U_{uu,t}(\\Omega_t, V_\\theta)$]] damps peak cable sway.',
+      note: "Historical high-gain trial with two planning rules.",
     },
     raw: {
       leftSrc: "assets/cmp_fast_raw.mp4",
       rightSrc: "assets/cmp_fast_ours.mp4",
       leftCap: '<b>Uncalibrated Raw [[$V_c$]]</b> · complete-data precision',
       rightCap: '<b>Linear-Response [[$V_{\\mathrm{LR}} = (I - J)^{-1} V_c$]]</b> · Ours',
-      note: "<b>Raw conditional VMP underestimates parameter uncertainty under 2× sensor noise.</b> Linear-response calibration preserves responsiveness across the mid-flight shift.",
+      note: "Historical trial comparing raw covariance with the LR policy.",
     },
   };
 

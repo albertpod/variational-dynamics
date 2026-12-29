@@ -4,44 +4,34 @@
 
 **[arXiv](https://arxiv.org/abs/2612.43065) · [Project Website](https://albertpod.github.io/variational-dynamics/) · [Paper (PDF)](paper/main.pdf) · [Companion Derivations (PDF)](supplement/derivations.pdf) · [Lean 4 Proofs](lean/CTransition.lean)**
 
-This repository provides:
-1. **`ctransition/`** — a self-contained, pure-NumPy implementation of multivariate structured variational message passing (VMP) for continuous dynamical transition factors $f(y, x, \theta, W) = \mathcal{N}(y \mid K(\theta)x, W^{-1})$, including audited linear-response covariance calibration, recursive two-level node composition, companion-noise-free $\mathrm{VAR}(p)$ transitions, and value-convolved uncertainty-aware backward control messages;
-2. **`lean/`** — a zero-`sorry`, zero-external-dependency **Lean 4** formalization (`lean/CTransition.lean`) machine-checking the paper's core propositions (contraction positive semidefiniteness and quadratic matrix expectations, inversion-free Schur closure and rank-$d$ companion covariance, the exact endpoint-factorization gap and Kronecker specialization, exact block-Gaussian Schur recovery under linear response, and value-convolved epistemic action caution);
-3. **`experiments/`** — two self-contained benchmarks:
-   - **`experiments/foundations.py`**: exact numerical posterior verification of the endpoint-factorization gap and linear-response 95% interval calibration across dimensions and sensor precisions;
-   - **`experiments/gantry/`**: 3D **MuJoCo 4.2** underactuated slung-payload gantry transport comparing composed Structured VMP + linear-response calibration + epistemic MPC against certainty-equivalent MPC, uncalibrated raw-$V_c$ VMP, Static-Parameter VMP, Endpoint Mean-Field VMP, and monolithic 11D Joint State–Parameter EKF across 560 closed-loop trials and 800 multi-step rollout forecasts;
-4. **`paper/` & `supplement/`** — the arXiv manuscript and self-contained companion mathematical derivations;
-5. **`site/`** — the self-contained project website with seamless `#FFFFFF`-cyclorama 3D H.264 MP4 renders and interactive trajectory scrubbing.
+## Revised benchmark
 
----
+**Structured VMP with the linear-response (LR) policy and joint EKF each landed 80/80 trials without a spill.** The earlier 15 percentage point advantage did not persist. Structured LR had lower mean settling error (0.331 vs 0.390 cm) and log-parameter error. EKF had lower mean peak swing (13.28° vs 14.10°) and lower average forecast errors. The seeds were previously examined. These results do not establish safety or population equivalence.
 
-## Installation & Quick Start
+Read the [revised report](benchmark/REPORT.md) and [reproduction guide](benchmark/README.md). The revision preserves pose at parameter changes, corrects angular damping, revises inference and compares eight methods on 640 trials. Both endpoint choices reached 80/80 with the LR policy. Comparing structured LR with raw mean field changes both endpoint dependence and calibration.
+
+The updated manuscript distinguishes the historical CSVs, figures and videos from the revised results. The original forecasts replayed feedback actions using later observations. Revised forecasts fix commands at issue time.
+
+## Installation and verification
+
+From the repository root with Python 3.11 and Make, run
 
 ```sh
-# Install pinned dependencies and editable `ctransition` package
+python3.11 -m venv .venv-comparisons
+.venv-comparisons/bin/python -m pip install "setuptools>=68" wheel
 make setup
-
-# 1. Run core mathematical & property verification tests (< 1 second, NumPy only)
 make test
-
-# 2. Compile the Lean 4 formalization (lean/CTransition.lean, zero sorry)
-make lean
-
-# 3. Verify all archived benchmark evidence, deterministic replay, typing, figures, and website
 make check
-
-# 4. Build and preview the project website locally at http://localhost:8000
-make serve-site
 ```
 
-To regenerate all experimental data, figures, and 3D MP4 videos from scratch:
+Run `make lean` separately with the pinned Lean toolchain. To regenerate the revised numerical results, run
 
 ```sh
-make reproduce
-make paper supplement site
+make reproduce-foundations
+make reproduce-gantry
 ```
 
----
+See the [reproducibility guide](docs/REPRODUCIBILITY.md) for prerequisites, outputs and historical figure builds.
 
 ## Repository Layout
 
@@ -52,23 +42,16 @@ make paper supplement site
 | `ctransition/calibration.py` | Audited linear-response covariance $V_{\mathrm{LR}} = (I - J)^{-1} V_c$ and sensitivity diagnostics |
 | `ctransition/hierarchy.py` | Recursive composition of an upper parameter-evolution node with a lower plant transition node |
 | `ctransition/control.py` | Value-convolved backward Gaussian optimality messages with epistemic action curvature $U_{zz,t}(\Omega_t, V_\theta)$ |
-| `lean/CTransition.lean` | Machine-checked Lean 4 proofs of Lemma 1, Propositions 1–4, and Corollary 1 (`0 sorry`) |
-| `experiments/foundations.py` | Exact-posterior & multivariate linear-response calibration benchmark (Section 4.1) |
-| `experiments/gantry/` | 3D MuJoCo 4.2 slung-payload gantry simulator, estimators, controller, evaluator, and C++17 studio raytracer |
+| `lean/CTransition.lean` | Selected identities under explicit hypotheses, including conditional block-Gaussian Schur recovery |
+| `benchmark/` | Revised simulations, analyses and evidence |
+| `experiments/foundations.py` | Revised exact-posterior & multivariate linear-response calibration benchmark (Section 4.1) |
+| `experiments/gantry/` | Corrected 3D MuJoCo 4.2 slung-payload gantry simulator, estimators, controller, evaluator, and C++17 studio raytracer |
 | `results/` | Archived CSV rows, metadata, telemetry traces, and 3D showcase videos |
 | `paper/` | arXiv LaTeX manuscript, Forney-style factor graph, figures, tables, and bibliography |
 | `supplement/` | Self-contained step-by-step mathematical derivations (`derivations.tex`) |
 | `site/` | Dependency-free static project page template, styles, and interactive viewer |
 | `tests/` | Mathematical unit tests and end-to-end evidence/manuscript/website audits |
 | `tools/` | Vector SVG/PDF figure generator, static site builder, arXiv bundler, Tectonic wrapper, and cleaner |
-
----
-
-## Why Pure NumPy?
-
-`ctransition/` is intentionally written in plain `float64` NumPy with zero JIT or graph-framework dependencies so every update rule reads 1-to-1 alongside the manuscript equations and [`lean/CTransition.lean`](lean/CTransition.lean). Because the calculus reduces to fixed-size Cholesky solves and small dense contractions—with no dynamic factor-graph scheduler in the loop—even uncompiled single-threaded NumPy executes the full two-level VMP step, online linear-response calibration, and relinearized 30-step backward epistemic controller in `15.5 ms` (`>60 Hz`, `2.5×` faster than the `40 ms` physical tick). For hard real-time embedded robotics (`>1 kHz` control loops), the same fixed-dimension matrix algebra translates directly to **Rust or C++** (`nalgebra` / `faer` / `Eigen`) with zero heap allocation in the control loop.
-
-See [`docs/REPRODUCIBILITY.md`](docs/REPRODUCIBILITY.md) for environment pins and protocol specifications.
 
 ---
 

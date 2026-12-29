@@ -1,0 +1,61 @@
+{
+  "status": "Interrupted pilot excluded from final results",
+  "files": 291,
+  "forecast_residuals_above_1e_9": [
+    {
+      "iterations": 100,
+      "residual": 0.00018601171894321218,
+      "active": false,
+      "status": "unconverged",
+      "regime": "severe_noise_shift",
+      "seed": 3002,
+      "method": "mean_field_lr",
+      "file": "severe_noise_shift-forecast-3002.json",
+      "index": 406
+    },
+    {
+      "iterations": 100,
+      "residual": 0.0006481866491719686,
+      "active": true,
+      "status": "unconverged",
+      "regime": "severe_noise_shift",
+      "seed": 3009,
+      "method": "mean_field_lr",
+      "file": "severe_noise_shift-forecast-3009.json",
+      "index": 431
+    },
+    {
+      "iterations": 100,
+      "residual": 0.0026287845317131057,
+      "active": true,
+      "status": "unconverged",
+      "regime": "heavy_precision",
+      "seed": 3009,
+      "method": "mean_field_lr",
+      "file": "heavy_precision-forecast-3009.json",
+      "index": 426
+    },
+    {
+      "iterations": 100,
+      "residual": 0.003850824979598455,
+      "active": true,
+      "status": "unconverged",
+      "regime": "heavy_precision",
+      "seed": 3000,
+      "method": "mean_field_lr",
+      "file": "heavy_precision-forecast-3000.json",
+      "index": 424
+    },
+    {
+      "iterations": 100,
+      "residual": 0.0012274947397410026,
+      "active": true,
+      "status": "unconverged",
+      "regime": "severe_noise_shift",
+      "seed": 3001,
+      "method": "mean_field_lr",
+      "file": "severe_noise_shift-forecast-3001.json",
+      "index": 413
+    }
+  ]
+}

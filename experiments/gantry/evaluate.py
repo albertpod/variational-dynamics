@@ -1,13 +1,4 @@
-#!/usr/bin/env python3
-"""Closed-loop 3D MuJoCo slung-payload gantry evaluation, multi-step forecasts, and studio 3D media.
-
-Evaluates 7 matched online Bayesian estimators and control laws across 4 physical regimes
-and 20 disjoint paired test seeds (2000..2019; 560 closed-loop episodes total), scores
-1-, 5-, 10-, and 25-step open-loop rollout predictions on 40 disjoint held-out trajectories
-(seeds 3000..3009; 800 forecast evaluations), and renders seamless white-cyclorama 3D PBR
-videos from a disclosed development seed (1502).
-"""
-
+"""Run the corrected benchmark or explicitly render development media."""
 from __future__ import annotations
 
 import os
@@ -16,13 +7,11 @@ os.environ.setdefault("OMP_NUM_THREADS", "1")
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 
 import argparse
-import csv
 import json
 import math
 from pathlib import Path
 import subprocess
 import sys
-import tempfile
 import time
 
 import mujoco
@@ -31,17 +20,12 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from ctransition import GaussianMoments, predictive_moments
 from experiments.gantry.controller import UncertaintyAwareMPC
-from experiments.gantry.estimators import HierarchicalVMPEstimator, JointEKFEstimator
 from experiments.gantry.physics import (
     BENCHMARK_REGIMES,
     DT,
-    PROCESS_COVARIANCE,
-    RegimeSpec,
     SAFETY_SWING_DEG,
     GantryEnvironment,
-    local_affine_map,
 )
 from experiments.gantry.render3d import (
     render_single_clip,
@@ -49,7 +33,7 @@ from experiments.gantry.render3d import (
 )
 
 
-RESULTS_DIR = ROOT / "results/gantry"
+RESULTS_DIR = ROOT / "benchmark/results"
 MEDIA_DIR = RESULTS_DIR / "media"
 
 EPISODE_STEPS: int = 225  # 9.0 seconds at DT = 0.04 s
@@ -63,30 +47,9 @@ METHODS: tuple[str, ...] = (
     "structured_raw",
     "static_vmp",
     "mean_field",
+    "mean_field_lr",
     "joint_ekf",
 )
-
-
-def _make_estimator(
-    method: str,
-    initial_obs: np.ndarray,
-    regime: RegimeSpec,
-) -> tuple[HierarchicalVMPEstimator | JointEKFEstimator, bool]:
-    if method == "oracle":
-        return HierarchicalVMPEstimator(initial_obs, regime.obs_sd, mode="oracle"), False
-    if method == "structured_unc":
-        return HierarchicalVMPEstimator(initial_obs, regime.obs_sd, mode="structured_lr"), True
-    if method == "structured_ce":
-        return HierarchicalVMPEstimator(initial_obs, regime.obs_sd, mode="structured_lr"), False
-    if method == "structured_raw":
-        return HierarchicalVMPEstimator(initial_obs, regime.obs_sd, mode="structured_raw"), True
-    if method == "static_vmp":
-        return HierarchicalVMPEstimator(initial_obs, regime.obs_sd, mode="static"), True
-    if method == "mean_field":
-        return HierarchicalVMPEstimator(initial_obs, regime.obs_sd, mode="mean_field"), True
-    if method == "joint_ekf":
-        return JointEKFEstimator(initial_obs, regime.obs_sd), True
-    raise ValueError(f"Unknown method: {method}")
 
 
 def simulate_episode(
@@ -101,7 +64,9 @@ def simulate_episode(
     regime = BENCHMARK_REGIMES[regime_name]
     env = GantryEnvironment(regime, seed=seed)
     obs0 = env.observe()
-    estimator, use_unc = _make_estimator(method, obs0, regime)
+    from benchmark.solver import make
+    estimator = make(method, obs0, regime)
+    use_unc = method not in ("oracle", "structured_ce")
     mpc = UncertaintyAwareMPC(regime.goal_xy, horizon=30, relinearizations=2)
 
     goal = np.asarray(regime.goal_xy, dtype=np.float64)
@@ -189,180 +154,6 @@ def simulate_episode(
         "elapsed_seconds": round(time.perf_counter() - t0, 4),
     }
     return row, trace
-
-
-def _control_worker(job: tuple[str, str, int]) -> dict[str, object]:
-    row, _ = simulate_episode(job[0], job[1], job[2], record_trace=False)
-    return row
-
-
-def _forecast_worker(job: tuple[str, int]) -> list[dict[str, object]]:
-    """Score 1-, 5-, 10-, and 25-step open-loop rollouts across consistent physical segments."""
-    regime_name, seed = job
-    regime = BENCHMARK_REGIMES[regime_name]
-    env = GantryEnvironment(regime, seed=seed)
-
-    total_steps = 165
-    obs_list = [env.observe()]
-    true_list = [env.true_state()]
-    act_list = []
-    goal = np.asarray(regime.goal_xy, dtype=np.float64)
-
-    for t in range(total_steps):
-        frac = min(1.0, (t + 1) / 90.0)
-        ref_xy = goal * (3 * frac**2 - 2 * frac**3)
-        s_obs = obs_list[-1]
-        excite = np.array([1.8 * math.sin(0.19 * t), 1.5 * math.cos(0.15 * t)]) * math.exp(-t / 130.0)
-        u = np.clip(6.0 * (ref_xy - s_obs[:2]) - 2.2 * s_obs[4:6] + excite, -8.5, 8.5)
-        act_list.append(u)
-        obs_list.append(env.step(u))
-        true_list.append(env.true_state())
-
-    forecast_methods = ("structured_unc", "structured_raw", "mean_field", "static_vmp", "joint_ekf")
-    horizons = (1, 5, 10, 25)
-    # Origins strictly within pre-shift (25..50, 45..70) and post-shift (95..120, 130..155) regimes
-    origins = (25, 45, 95, 130)
-    out_rows: list[dict[str, object]] = []
-
-    for m_name in forecast_methods:
-        est, _ = _make_estimator(m_name, obs_list[0], regime)
-        beliefs_at_t = [est.current()]
-        diverged = False
-        for t in range(total_steps):
-            try:
-                beliefs_at_t.append(est.update(act_list[t], obs_list[t + 1]))
-            except (np.linalg.LinAlgError, ValueError, FloatingPointError):
-                diverged = True
-                beliefs_at_t.append(beliefs_at_t[-1])
-
-        by_h: dict[int, list[tuple[float, float, float]]] = {h: [] for h in horizons}
-        for t0 in origins:
-            cur = beliefs_at_t[t0]
-            s_bel = cur.state_belief
-            p_bel = cur.param_belief
-            for step_ahead in range(1, max(horizons) + 1):
-                u_k = act_list[t0 + step_ahead - 1]
-                if not diverged:
-                    try:
-                        if (
-                            not np.isfinite(s_bel.mean).all()
-                            or not np.isfinite(s_bel.covariance).all()
-                            or float(np.max(np.abs(s_bel.mean))) > 1e3
-                            or float(np.max(np.abs(s_bel.covariance))) > 1e6
-                        ):
-                            diverged = True
-                        else:
-                            k_map = local_affine_map(s_bel.mean, u_k, p_bel.mean)
-                            s_bel = predictive_moments(
-                                s_bel,
-                                p_bel,
-                                PROCESS_COVARIANCE,
-                                k_map,
-                                observed_tail=np.r_[u_k, 1.0],
-                            )
-                            if (
-                                not np.isfinite(s_bel.mean).all()
-                                or not np.isfinite(s_bel.covariance).all()
-                                or float(np.max(np.abs(s_bel.mean))) > 1e3
-                                or float(np.max(np.abs(s_bel.covariance))) > 1e6
-                            ):
-                                diverged = True
-                    except (np.linalg.LinAlgError, ValueError, FloatingPointError):
-                        diverged = True
-                if step_ahead in by_h:
-                    truth = true_list[t0 + step_ahead]
-                    pos_bel = GaussianMoments(
-                        np.clip(s_bel.mean[:4], -10.0, 10.0),
-                        s_bel.covariance[:4, :4] + 1e-6 * np.eye(4),
-                    )
-                    rmse = float(np.sqrt(np.mean((pos_bel.mean - truth[:4]) ** 2)))
-                    nll = min(50.0, -pos_bel.log_prob(truth[:4]) / 4.0)
-                    cov95 = float(np.mean(pos_bel.marginal_coverage_95(truth[:4])))
-                    by_h[step_ahead].append((rmse, nll, cov95))
-
-        for h in horizons:
-            vals = by_h[h]
-            out_rows.append(
-                {
-                    "regime": regime_name,
-                    "seed": seed,
-                    "method": "structured" if m_name == "structured_unc" else m_name,
-                    "horizon": h,
-                    "config_rmse": round(float(np.mean([v[0] for v in vals])), 6),
-                    "gaussian_nll": round(float(np.mean([v[1] for v in vals])), 6),
-                    "coverage_95": round(float(np.mean([v[2] for v in vals])), 6),
-                }
-            )
-    return out_rows
-
-
-def paired_bootstrap_ci(diffs: np.ndarray, resamples: int = 10_000, seed: int = 2026) -> tuple[float, float, float]:
-    rng = np.random.default_rng(seed)
-    n = len(diffs)
-    idx = rng.integers(0, n, size=(resamples, n))
-    means = np.mean(diffs[idx], axis=1)
-    return float(np.mean(diffs)), float(np.percentile(means, 2.5)), float(np.percentile(means, 97.5))
-
-
-def write_csv(path: Path, rows: list[dict[str, object]]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", newline="") as stream:
-        writer = csv.DictWriter(stream, fieldnames=list(rows[0].keys()))
-        writer.writeheader()
-        writer.writerows(rows)
-
-
-def summarize_results(episodes: list[dict[str, object]]) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
-    summary_rows: list[dict[str, object]] = []
-    for m in METHODS:
-        for reg in (*BENCHMARK_REGIMES.keys(), "ALL"):
-            sub = [r for r in episodes if r["method"] == m and (reg == "ALL" or r["regime"] == reg)]
-            n = len(sub)
-            succ = sum(int(r["success"]) for r in sub)
-            summary_rows.append(
-                {
-                    "method": m,
-                    "regime": reg,
-                    "episodes": n,
-                    "successes": succ,
-                    "success_rate_pct": round(100.0 * succ / n, 2),
-                    "mean_tail_error_cm": round(float(np.mean([float(r["tail_error_cm"]) for r in sub])), 3),
-                    "median_tail_error_cm": round(float(np.median([float(r["tail_error_cm"]) for r in sub])), 3),
-                    "mean_max_swing_deg": round(float(np.mean([float(r["max_swing_deg"]) for r in sub])), 2),
-                    "safety_violations": sum(int(r["safety_violated"]) for r in sub),
-                    "mean_param_error": round(float(np.mean([float(r["final_log_param_error"]) for r in sub])), 4),
-                }
-            )
-
-    contrasts: list[dict[str, object]] = []
-    seeds = sorted({int(r["seed"]) for r in episodes})
-    lookup = {(str(r["regime"]), int(r["seed"]), str(r["method"])): r for r in episodes}
-    for comp in [m for m in METHODS if m not in ("oracle", "structured_unc")]:
-        succ_diffs = []
-        err_diffs = []
-        for s in seeds:
-            s_gain = np.mean(
-                [100.0 * (int(lookup[(rg, s, "structured_unc")]["success"]) - int(lookup[(rg, s, comp)]["success"])) for rg in BENCHMARK_REGIMES]
-            )
-            e_gain = np.mean(
-                [float(lookup[(rg, s, comp)]["tail_error_cm"]) - float(lookup[(rg, s, "structured_unc")]["tail_error_cm"]) for rg in BENCHMARK_REGIMES]
-            )
-            succ_diffs.append(s_gain)
-            err_diffs.append(e_gain)
-        sm, slo, shi = paired_bootstrap_ci(np.array(succ_diffs), seed=3001)
-        em, elo, ehi = paired_bootstrap_ci(np.array(err_diffs), seed=3002)
-        contrasts.append(
-            {
-                "comparator": comp,
-                "success_gain_pp": round(sm, 2),
-                "success_ci_low": round(slo, 2),
-                "success_ci_high": round(shi, 2),
-                "error_reduction_cm": round(em, 3),
-                "error_ci_low": round(elo, 3),
-                "error_ci_high": round(ehi, 3),
-            }
-        )
-    return summary_rows, contrasts
 
 
 def _compact_telemetry(trace: list[dict[str, float]], stride: int = 2) -> dict[str, list[float]]:
@@ -505,9 +296,7 @@ def render_showcase_media() -> dict[str, object]:
         },
     }
     (MEDIA_DIR / "telemetry_traces.json").write_text(json.dumps(telemetry, separators=(",", ":")) + "\n")
-    from tools.make_figures import configure_matplotlib, make_gantry_hero_figure
-    configure_matplotlib()
-    make_gantry_hero_figure()
+
 
     all_vids = [
         "hero_gantry.mp4",
@@ -536,128 +325,20 @@ def render_showcase_media() -> dict[str, object]:
     return provenance
 
 
-def _run_shard_cli(shard_id: int, num_shards: int, seeds: int, forecast_seeds: int, out_path: Path) -> None:
-    all_ctrl = [
-        (r_name, m_name, 2000 + s)
-        for r_name in BENCHMARK_REGIMES
-        for m_name in METHODS
-        for s in range(seeds)
-    ]
-    my_ctrl = all_ctrl[shard_id::num_shards]
-    ep_rows = []
-    t0 = time.perf_counter()
-    for idx, job in enumerate(my_ctrl, 1):
-        ep_rows.append(_control_worker(job))
-        if idx % 25 == 0 or idx == len(my_ctrl):
-            print(f"  [shard {shard_id}] control {idx}/{len(my_ctrl)} ({time.perf_counter()-t0:.1f}s)", flush=True)
-
-    all_fc = [(r_name, 3000 + s) for r_name in BENCHMARK_REGIMES for s in range(forecast_seeds)]
-    my_fc = all_fc[shard_id::num_shards]
-    fc_rows = []
-    for job in my_fc:
-        fc_rows.extend(_forecast_worker(job))
-    print(f"  [shard {shard_id}] forecasts done ({len(fc_rows)} rows, total {time.perf_counter()-t0:.1f}s)", flush=True)
-    out_path.write_text(json.dumps({"episodes": ep_rows, "forecasts": fc_rows}))
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--seeds", type=int, default=20)
-    parser.add_argument("--forecast-seeds", type=int, default=10)
-    parser.add_argument("--workers", type=int, default=8)
-    parser.add_argument("--media-only", action="store_true")
-    parser.add_argument("--shard-id", type=int, default=-1)
-    parser.add_argument("--num-shards", type=int, default=1)
-    parser.add_argument("--shard-out", type=Path, default=None)
-    args = parser.parse_args()
-
-    if args.shard_id >= 0:
-        assert args.shard_out is not None
-        _run_shard_cli(args.shard_id, args.num_shards, args.seeds, args.forecast_seeds, args.shard_out)
-        return
-
-    t_start = time.perf_counter()
-    if args.media_only:
-        render_showcase_media()
-        return
-
-    total_ctrl = len(BENCHMARK_REGIMES) * len(METHODS) * args.seeds
-    print(f"MuJoCo {mujoco.__version__}: launching {args.workers} worker shards for {total_ctrl} episodes + forecasts...", flush=True)
-    t_eval = time.perf_counter()
-    episodes: list[dict[str, object]] = []
-    forecasts: list[dict[str, object]] = []
-
-    env = os.environ.copy()
-    env["VECLIB_MAXIMUM_THREADS"] = "1"
-    env["OMP_NUM_THREADS"] = "1"
-    env["OPENBLAS_NUM_THREADS"] = "1"
-
-    with tempfile.TemporaryDirectory() as tmpdir:
-        tmp = Path(tmpdir)
-        procs = []
-        shard_files = []
-        for sid in range(args.workers):
-            sf = tmp / f"shard_{sid}.json"
-            shard_files.append(sf)
-            cmd = [
-                sys.executable,
-                str(Path(__file__).resolve()),
-                "--seeds",
-                str(args.seeds),
-                "--forecast-seeds",
-                str(args.forecast_seeds),
-                "--shard-id",
-                str(sid),
-                "--num-shards",
-                str(args.workers),
-                "--shard-out",
-                str(sf),
-            ]
-            procs.append(subprocess.Popen(cmd, env=env))
-        for p in procs:
-            rc = p.wait()
-            if rc != 0:
-                raise RuntimeError(f"Worker shard failed with exit code {rc}")
-        for sf in shard_files:
-            payload = json.loads(sf.read_text())
-            episodes.extend(payload["episodes"])
-            forecasts.extend(payload["forecasts"])
-
-    episodes.sort(key=lambda r: (str(r["regime"]), METHODS.index(str(r["method"])), int(r["seed"])))
-    forecasts.sort(key=lambda r: (str(r["regime"]), int(r["seed"]), str(r["method"]), int(r["horizon"])))
-    ctrl_elapsed = time.perf_counter() - t_eval
-    print(f"Completed {len(episodes)} episodes + {len(forecasts)} forecast rows in {ctrl_elapsed:.2f}s", flush=True)
-
-    summary_rows, contrasts = summarize_results(episodes)
-    write_csv(RESULTS_DIR / "episodes.csv", episodes)
-    write_csv(RESULTS_DIR / "summary.csv", summary_rows)
-    write_csv(RESULTS_DIR / "contrasts.csv", contrasts)
-    write_csv(RESULTS_DIR / "forecasts.csv", forecasts)
-
-    print("\n=== AGGREGATE CLOSED-LOOP RESULTS (ALL 4 REGIMES, MUJOCO " + mujoco.__version__ + ") ===")
-    for row in summary_rows:
-        if row["regime"] == "ALL":
-            print(
-                f"  {str(row['method']):15s} | success {row['successes']:2d}/{row['episodes']} ({row['success_rate_pct']:5.1f}%) | "
-                f"mean_err {row['mean_tail_error_cm']:6.2f} cm | safety_viol {row['safety_violations']:2d} | param_err {row['mean_param_error']:.3f}"
-            )
-
-    print("\nRendering seamless #FFFFFF studio PBR 3D videos and paper keyframe strip...")
-    media_meta = render_showcase_media()
-
-    metadata = {
-        "mujoco_version": mujoco.__version__,
-        "episodes_per_method": args.seeds * len(BENCHMARK_REGIMES),
-        "total_control_episodes": len(episodes),
-        "regimes": list(BENCHMARK_REGIMES.keys()),
-        "methods": list(METHODS),
-        "control_and_forecast_elapsed_seconds": round(ctrl_elapsed, 2),
-        "total_elapsed_seconds": round(time.perf_counter() - t_start, 2),
-        "media": media_meta,
-    }
-    (RESULTS_DIR / "run_metadata.json").write_text(json.dumps(metadata, indent=2) + "\n")
-    print(f"All gantry artifacts written to {RESULTS_DIR.relative_to(ROOT)}/ in {metadata['total_elapsed_seconds']}s.")
-
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--workers", type=int, default=6)
+    parser.add_argument("--media", action="store_true")
+    args = parser.parse_args()
+    if args.media:
+        from tools.make_figures import configure_matplotlib, make_gantry_hero_figure
+        render_showcase_media()
+        configure_matplotlib()
+        make_gantry_hero_figure()
+    else:
+        os.environ["WORKERS"] = str(args.workers)
+        os.environ["PYTHON"] = sys.executable
+        for module in ("benchmark.run", "benchmark.independent"):
+            subprocess.run([sys.executable, "-m", module], cwd=ROOT, check=True)
+        subprocess.run(["sh", "benchmark/checks.sh"], cwd=ROOT, check=True)

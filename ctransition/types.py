@@ -46,11 +46,18 @@ def check_psd(matrix: np.ndarray, name: str = "matrix", rtol: float = 1e-9) -> n
         return sym
 
 
+def _checked_psd(matrix: np.ndarray, dimension: int, name: str) -> np.ndarray:
+    """Check dimensions before NumPy can broadcast singleton axes."""
+    if np.shape(matrix) != (dimension, dimension):
+        raise ValueError(f"{name} must have shape {(dimension, dimension)}, got {np.shape(matrix)}")
+    return check_psd(matrix, name=name)
+
+
 def solve_spd(matrix: np.ndarray, rhs: np.ndarray, name: str = "SPD matrix") -> np.ndarray:
     """Solve M X = B for symmetric positive-definite M via Cholesky factorization."""
+    if np.ndim(matrix) != 2 or np.shape(matrix)[0] != np.shape(matrix)[1]:
+        raise ValueError(f"{name} must be square 2D")
     sym = symmetrize(matrix)
-    if sym.ndim != 2 or sym.shape[0] != sym.shape[1]:
-        raise ValueError(f"{name} must be square 2D, got shape {sym.shape}")
     if not np.isfinite(sym).all():
         raise ValueError(f"{name} contains non-finite entries")
     factor = np.linalg.cholesky(sym)
@@ -236,6 +243,8 @@ class WishartBelief:
 
     def update(self, message: CanonicalWishartMessage) -> WishartBelief:
         """Conjugate Wishart multiplication: nu_post = nu + dof_increment, V_post^{-1} = V^{-1} + D."""
+        if message.rate.shape != self.inverse_scale.shape:
+            raise ValueError("Wishart message rate must match inverse_scale dimensions")
         return WishartBelief(
             dof=self.dof + message.dof_increment,
             inverse_scale=self.inverse_scale + message.rate,

@@ -41,6 +41,18 @@ class LinearResponseResult:
     condition_number: float
 
 
+def _evaluate(sweep_fn: Callable[[np.ndarray], tuple[np.ndarray, np.ndarray]], point: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    if point.ndim != 1 or not point.size or not np.isfinite(point).all():
+        raise ValueError("Sweep input must be a finite nonempty vector")
+    mean, cov = sweep_fn(point.copy())
+    mean = np.asarray(mean, dtype=np.float64)
+    if mean.shape != point.shape or not np.isfinite(mean).all():
+        raise ValueError("Sweep mean must be finite and match input shape")
+    if np.shape(cov) != (point.size, point.size):
+        raise ValueError("Conditional covariance dimensions must match sweep input")
+    return mean.copy(), check_psd(cov, name="conditional covariance V_c")
+
+
 def converge_point_map(
     sweep_fn: Callable[[np.ndarray], tuple[np.ndarray, np.ndarray]],
     initial_mean: np.ndarray,
@@ -50,14 +62,14 @@ def converge_point_map(
 ) -> tuple[np.ndarray, np.ndarray, int]:
     """Iterate m_{k+1}, V_c = sweep_fn(m_k) until relative change < tol."""
     mean = np.asarray(initial_mean, dtype=np.float64).copy()
-    cov_c = np.eye(len(mean), dtype=np.float64)
+    if not np.isfinite(tol) or tol <= 0:
+        raise ValueError("tol must be finite and positive")
     for iteration in range(1, max_iter + 1):
-        updated_mean, cov_c = sweep_fn(mean)
-        updated_mean = np.asarray(updated_mean, dtype=np.float64)
+        updated_mean, cov_c = _evaluate(sweep_fn, mean)
         denom = max(1.0, float(np.linalg.norm(updated_mean)))
         residual = float(np.linalg.norm(updated_mean - mean)) / denom
         mean = updated_mean
-        if residual < tol:
+        if np.isfinite(denom) and residual < tol:
             return mean, symmetrize(cov_c), iteration
     raise RuntimeError(f"Point-parameter VMP sweep did not converge within {max_iter} iterations")
 
@@ -76,13 +88,14 @@ def linear_response_covariance(
         raise ValueError("fixed_point_mean must be a 1D vector")
     d = len(m_star)
 
-    mapped_mean, v_c = sweep_fn(m_star)
-    mapped_mean = np.asarray(mapped_mean, dtype=np.float64)
-    v_c = check_psd(v_c, name="conditional covariance V_c")
+    for value in (fd_step, stationarity_tol, max_relative_skew):
+        if not np.isfinite(value) or value <= 0:
+            raise ValueError("Linear-response tolerances and step must be finite and positive")
+    mapped_mean, v_c = _evaluate(sweep_fn, m_star)
 
     denom = max(1.0, float(np.linalg.norm(m_star)))
     fp_residual = float(np.linalg.norm(mapped_mean - m_star)) / denom
-    if fp_residual >= stationarity_tol:
+    if not np.isfinite(denom) or not np.isfinite(fp_residual) or fp_residual >= stationarity_tol:
         raise ValueError(
             f"Linear-response requires a stationary fixed point: residual {fp_residual:.3e} >= {stationarity_tol:.1e}"
         )
@@ -92,8 +105,8 @@ def linear_response_covariance(
         h = fd_step * (1.0 + abs(float(m_star[k])))
         delta = np.zeros(d, dtype=np.float64)
         delta[k] = h
-        m_plus, _ = sweep_fn(m_star + delta)
-        m_minus, _ = sweep_fn(m_star - delta)
+        m_plus, _ = _evaluate(sweep_fn, m_star + delta)
+        m_minus, _ = _evaluate(sweep_fn, m_star - delta)
         jacobian[:, k] = (np.asarray(m_plus, dtype=np.float64) - np.asarray(m_minus, dtype=np.float64)) / (2.0 * h)
 
     if not np.isfinite(jacobian).all():
@@ -108,7 +121,7 @@ def linear_response_covariance(
     raw_lr = np.linalg.solve(system, v_c)
     norm_lr = max(1e-15, float(np.linalg.norm(raw_lr, ord="fro")))
     rel_skew = float(np.linalg.norm(raw_lr - raw_lr.T, ord="fro")) / norm_lr
-    if rel_skew > max_relative_skew:
+    if not np.isfinite(rel_skew) or rel_skew > max_relative_skew:
         raise ValueError(f"Response covariance exhibits excessive asymmetry: relative skew {rel_skew:.3e}")
 
     v_lr = symmetrize(raw_lr)
